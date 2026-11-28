@@ -334,9 +334,8 @@ el("draftReport").addEventListener("click", () => {
   selectClaim(state.claims[0]);
 });
 
-window.addEventListener("error", (event) => {
+window.addEventListener("error", () => {
   el("errorState").classList.remove("hidden");
-  el("errorState").textContent = event.message;
 });
 
 setTimeout(render, 180);
