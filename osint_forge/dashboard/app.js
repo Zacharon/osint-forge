@@ -99,8 +99,14 @@ function render() {
   renderContradictions();
   renderReport();
   renderTimeline(events);
-  el("emptyState").classList.toggle("hidden", events.length > 0);
-  selectEvent(events[0] || state.events[0]);
+  const firstMatch = events[0];
+  el("emptyState").classList.toggle("hidden", Boolean(firstMatch));
+  if (firstMatch) {
+    selectEvent(firstMatch);
+  } else {
+    el("selectedType").textContent = "None";
+    el("inspector").replaceChildren();
+  }
 }
 
 function renderMap(events) {
