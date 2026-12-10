@@ -11,7 +11,7 @@ It listens on `127.0.0.1:8765` by default. For production, mount `ForgeApi(store
 
 ## Routes
 
-All routes are `GET`, return JSON, and send `Access-Control-Allow-Origin: *`. `OPTIONS` returns `204`. Errors are `{"error", "message"}` with status `400`, `404`, `405` or `500`, and never include stack traces.
+All routes are `GET`, return JSON, and echo `Access-Control-Allow-Origin` only for HTTP loopback origins (`http://127.0.0.1[:port]` or `http://localhost[:port]`). `OPTIONS` returns `204`. Errors are `{"error", "message"}` with status `400`, `404`, `405` or `500`, and never include stack traces.
 
 | Route | Returns |
 |---|---|
