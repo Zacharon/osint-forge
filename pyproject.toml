@@ -20,3 +20,11 @@ pythonpath = ["."]
 
 [tool.setuptools.package-data]
 "osint_forge.ontology" = ["sql/*.sql", "sql/postgres/*.sql"]
+
+[tool.ruff]
+target-version = "py311"
+lint.select = ["E9", "F", "B", "S", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
