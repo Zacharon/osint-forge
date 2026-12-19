@@ -41,6 +41,9 @@ class SourceRegistryEntry:
     notes: str = ""
 
     def __post_init__(self) -> None:
+        for field in ("auth_required", "enabled", "live_enabled_default", "live_capable", "operator_approval_required"):
+            if not isinstance(getattr(self, field), bool):
+                raise SourceRegistryError(f"{self.source_id}.{field} must be a boolean")
         required_text = {
             "source_id": self.source_id,
             "display_name": self.display_name,
@@ -97,8 +100,8 @@ class SourceRegistryEntry:
             display_name=str(data["display_name"]),
             adapter=str(data["adapter"]),
             api_docs_url=str(data["api_docs_url"]),
-            auth_required=bool(data["auth_required"]),
-            enabled=bool(data["enabled"]),
+            auth_required=data["auth_required"],
+            enabled=data["enabled"],
             legal_basis=str(data["legal_basis"]),
             collection_mode=str(data["collection_mode"]),
             rate_limit=str(data["rate_limit"]),
@@ -108,9 +111,9 @@ class SourceRegistryEntry:
             pii_policy=str(data["pii_policy"]),
             license_notes=str(data["license_notes"]),
             storage_policy=str(data["storage_policy"]),
-            live_enabled_default=bool(data["live_enabled_default"]),
-            live_capable=bool(data["live_capable"]),
-            operator_approval_required=bool(data["operator_approval_required"]),
+            live_enabled_default=data["live_enabled_default"],
+            live_capable=data["live_capable"],
+            operator_approval_required=data["operator_approval_required"],
             last_verified_at=str(data["last_verified_at"]),
             raw_payload_retention=str(data["raw_payload_retention"]),
             notes=str(data["notes"]),
