@@ -33,3 +33,6 @@ memory_checkpoints/*
 
 # Local agent tooling
 .agents/
+
+# Unattended-loop records hold local absolute paths
+docs/evidence/**/loop/

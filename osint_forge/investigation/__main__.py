@@ -1,0 +1,174 @@
+"""Human CLI for the investigative assistant. Prints JSON.
+
+Exit codes: 0 ok, 2 invalid request, 3 denied, 4 conflict, 5 not found, 6 verification failed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .agent_tools import TOOL_SPECS, AgentToolAdapter
+from .graph import load_case_file
+from .model import ActionDenied, InvalidRequest, InvestigationError, NotFound, Principal, StateConflict
+from .service import InvestigationService
+from .verify import verify_finding
+
+EXIT = {InvalidRequest: 2, ActionDenied: 3, StateConflict: 4, NotFound: 5}
+
+
+def _question(args: argparse.Namespace) -> tuple[str, dict]:
+    case = load_case_file(args.case_file) if getattr(args, "case_file", None) else None
+    if args.question_json:
+        question = json.loads(args.question_json)
+    elif case and args.question_id:
+        matches = [q for q in case["questions"] if q["question_id"] == args.question_id]
+        if not matches:
+            raise InvalidRequest(f"question {args.question_id} not in case file")
+        question = matches[0]
+    else:
+        raise InvalidRequest("give --question-json, or --case-file with --question-id")
+    case_id = args.case_id or (case["case_id"] if case else None)
+    if not case_id:
+        raise InvalidRequest("give --case-id or --case-file")
+    return case_id, question
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="python -m osint_forge.investigation", description="Investigative assistant over fictional case files (fixture-only).")
+    p.add_argument("--db", default="investigation.db")
+    p.add_argument("--actor-id", default="local-analyst", help="label for the human operator; not authenticated")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    s = sub.add_parser("ingest", help="ingest a case file (human only)")
+    s.add_argument("--case-file", required=True)
+
+    for name in ("ask", "submit"):
+        s = sub.add_parser(name, help="submit a question (ask also runs it)")
+        s.add_argument("--case-file")
+        s.add_argument("--case-id")
+        s.add_argument("--question-id")
+        s.add_argument("--question-json")
+        s.add_argument("--key", required=True, help="idempotency key")
+
+    for name in ("run", "status", "cancel", "retry", "trace", "replay", "export"):
+        s = sub.add_parser(name)
+        s.add_argument("--job", required=True)
+
+    sub.add_parser("recover", help="resume running jobs whose heartbeat expired")
+
+    s = sub.add_parser("receipts")
+    s.add_argument("--job")
+
+    s = sub.add_parser("review", help="approve or reject a finding (human only)")
+    s.add_argument("--job", required=True)
+    s.add_argument("--decision", choices=["approve", "reject"], required=True)
+    s.add_argument("--reason", required=True)
+    s.add_argument("--finding-hash", required=True, help="hash of the finding you read; stale hashes are refused")
+
+    s = sub.add_parser("retrieve")
+    s.add_argument("--case-id", required=True)
+    s.add_argument("--kind", required=True)
+    s.add_argument("--filter", action="append", default=[], help="key=value exact filter")
+    s.add_argument("--text")
+    s.add_argument("--limit", type=int, default=10)
+
+    s = sub.add_parser("verify", help="independently re-check a job's finding against the original case file")
+    s.add_argument("--job", required=True)
+    s.add_argument("--case-file", required=True)
+
+    s = sub.add_parser("bench")
+    s.add_argument("--sizes", default="200,2000,10000")
+    s.add_argument("--queries", type=int, default=100)
+    s.add_argument("--out")
+
+    sub.add_parser("tools", help="print the agent tool specs")
+
+    s = sub.add_parser("agent-call", help="invoke a documented agent tool (acts as an agent principal)")
+    s.add_argument("--tool", required=True)
+    s.add_argument("--args", default="{}")
+    s.add_argument("--agent-id", default="local-agent")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "tools":
+        print(json.dumps(TOOL_SPECS, indent=2))
+        return 0
+    if args.command == "bench":
+        from .bench import run_benchmark
+
+        report = run_benchmark([int(x) for x in args.sizes.split(",")], queries=args.queries)
+        text = json.dumps(report, indent=2, sort_keys=True)
+        if args.out:
+            Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.out).write_text(text + "\n", encoding="utf-8")
+        print(text)
+        return 0
+
+    try:
+        human = Principal(kind="human", actor_id=args.actor_id)
+    except InvalidRequest as exc:
+        print(json.dumps({"error": exc.code, "message": str(exc)}), file=sys.stderr)
+        return 2
+    svc = InvestigationService(args.db)
+    try:
+        c = args.command
+        if c == "ingest":
+            result = svc.ingest_case(human, load_case_file(args.case_file))
+        elif c in {"ask", "submit"}:
+            case_id, question = _question(args)
+            # Gate the question before any implicit ingest, so a refusal leaves no case behind.
+            svc.check_question(human, case_id, question, args.key)
+            if args.case_file:
+                svc.ingest_case(human, load_case_file(args.case_file))
+            fn = svc.ask if c == "ask" else svc.submit
+            result = fn(human, case_id, question, args.key)
+        elif c == "run":
+            result = svc.run(args.job)
+        elif c == "status":
+            result = svc.get_job(args.job)
+        elif c == "cancel":
+            result = svc.cancel(human, args.job)
+        elif c == "retry":
+            result = svc.retry(human, args.job)
+        elif c == "trace":
+            result = svc.trace(args.job)
+        elif c == "replay":
+            result = svc.replay(args.job)
+        elif c == "export":
+            result = svc.export_bundle(args.job)
+        elif c == "recover":
+            result = {"recovered": svc.recover()}
+        elif c == "receipts":
+            result = svc.receipts(args.job)
+        elif c == "review":
+            result = svc.review(human, args.job, args.decision, args.reason, args.finding_hash)
+        elif c == "retrieve":
+            filters = dict(item.split("=", 1) for item in args.filter)
+            result = svc.retrieve(human, args.case_id, args.kind, filters=filters, text=args.text, limit=args.limit)
+        elif c == "verify":
+            job = svc.get_job(args.job)
+            result = verify_finding(job["finding"] or {}, load_case_file(args.case_file))
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 0 if result["ok"] else 6
+        else:  # agent-call
+            adapter = AgentToolAdapter(svc, Principal(kind="agent", actor_id=args.agent_id))
+            result = adapter.call(args.tool, json.loads(args.args))
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 0 if result["ok"] else 3 if result["error"]["code"] == "denied" else 1
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
+    except InvestigationError as exc:
+        code = next((v for k, v in EXIT.items() if isinstance(exc, k)), 1)
+        print(json.dumps({"error": exc.code, "message": str(exc)}), file=sys.stderr)
+        return code
+    finally:
+        svc.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

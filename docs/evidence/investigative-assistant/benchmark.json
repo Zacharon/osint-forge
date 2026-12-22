@@ -1,0 +1,104 @@
+{
+  "environment": {
+    "machine": "AMD64",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.11.15"
+  },
+  "evidence_class": "local runtime (synthetic data, single machine); not hosted or production",
+  "reference": {
+    "details": {
+      "Q1": "ok",
+      "Q2": "ok",
+      "Q3": "ok",
+      "Q4": "ok",
+      "Q5": "ok",
+      "Q6": "ok",
+      "R1": "ok",
+      "R2": "ok",
+      "R3": "ok",
+      "R4": "ok",
+      "R5": "ok"
+    },
+    "question_accuracy": 1.0,
+    "questions": 6,
+    "retrieval_accuracy": 1.0,
+    "retrieval_queries": 5
+  },
+  "sizes": [
+    {
+      "accepted_assertions": 799,
+      "answer_p50_ms": 0.25,
+      "answer_p50_ms_by_status": {
+        "limit_reached": 0.15,
+        "no_evidence": 0.02,
+        "supported": 0.255,
+        "supported_with_conflicts": 0.382
+      },
+      "answer_p95_ms": 0.455,
+      "durable_job_ms": 65.12,
+      "ingest_seconds": 0.404,
+      "organizations": 200,
+      "path_p50_ms": 0.089,
+      "path_p95_ms": 0.232,
+      "queries": 200,
+      "retrieval_p50_ms": 0.053,
+      "retrieval_p95_ms": 0.091,
+      "sources": 799,
+      "status_counts": {
+        "limit_reached": 20,
+        "no_evidence": 2,
+        "supported": 176,
+        "supported_with_conflicts": 2
+      },
+      "workload": "random (from, to) organization pairs, max_depth 6; most pairs in larger graphs are farther than 6 hops, so they end limit_reached"
+    },
+    {
+      "accepted_assertions": 7997,
+      "answer_p50_ms": 0.552,
+      "answer_p50_ms_by_status": {
+        "limit_reached": 0.531,
+        "no_evidence": 0.019,
+        "supported": 0.583
+      },
+      "answer_p95_ms": 1.099,
+      "durable_job_ms": 74.382,
+      "ingest_seconds": 4.616,
+      "organizations": 2000,
+      "path_p50_ms": 0.548,
+      "path_p95_ms": 1.004,
+      "queries": 200,
+      "retrieval_p50_ms": 0.058,
+      "retrieval_p95_ms": 0.108,
+      "sources": 7997,
+      "status_counts": {
+        "limit_reached": 136,
+        "no_evidence": 1,
+        "supported": 63
+      },
+      "workload": "random (from, to) organization pairs, max_depth 6; most pairs in larger graphs are farther than 6 hops, so they end limit_reached"
+    },
+    {
+      "accepted_assertions": 39993,
+      "answer_p50_ms": 0.852,
+      "answer_p50_ms_by_status": {
+        "limit_reached": 0.855,
+        "supported": 0.757
+      },
+      "answer_p95_ms": 1.45,
+      "durable_job_ms": 71.154,
+      "ingest_seconds": 24.296,
+      "organizations": 10000,
+      "path_p50_ms": 0.998,
+      "path_p95_ms": 1.602,
+      "queries": 200,
+      "retrieval_p50_ms": 0.064,
+      "retrieval_p95_ms": 0.113,
+      "sources": 39993,
+      "status_counts": {
+        "limit_reached": 178,
+        "supported": 22
+      },
+      "workload": "random (from, to) organization pairs, max_depth 6; most pairs in larger graphs are farther than 6 hops, so they end limit_reached"
+    }
+  ]
+}

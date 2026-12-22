@@ -13,6 +13,7 @@ osint-forge = "osint_forge.main:main"
 osint-forge-review = "osint_forge.review.review_cli:main"
 osint-forge-api = "osint_forge.api.app:main"
 osint-forge-usgs = "osint_forge.ingestion.usgs:main"
+osint-forge-investigate = "osint_forge.investigation.__main__:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
