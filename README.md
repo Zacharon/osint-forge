@@ -16,57 +16,27 @@ Behind the page is a Python package that runs research missions with a person in
 A map of this repository’s public source at `239c9570`. Public-source map; retained file set from the reviewed local map, refreshed against the public revision.
 <!-- public-floorplan:end -->
 
-## Current Status
+## Current status
 
-This repository is safe to run in dry-run mode. The current mission CLI still uses the fixture-only GDELT connector by default, so governance can be tested before connecting any live source. v3.2 adds a governed Live Map MVP path for GDELT behind explicit `--live`, `--confirm-live`, and `--checklist-approved` flags. v3.3 adds live-source verification audits and captured-response regression fixtures. Reddit, Telegram, and X are registered as disabled scaffolds only.
+- Missions run dry by default. They read synthetic GDELT-like records from `tests/fixtures/gdelt/` and make no network calls.
+- GDELT and USGS are the only sources that can go live, and only with explicit operator flags.
+- Reddit, Telegram and X are registered but disabled.
+- GDELT article results often have no coordinates, so a wider live map waits until place lookup is checked. Other sources wait for an official client, quota rules and a retention policy.
 
 ## Structure
 
-```text
-osint_forge/
-+-- analytics/
-|   +-- evidence_linker.py
-|   +-- source_bias.py
-|   +-- source_ancestry.py
-+-- agents/
-|   +-- roles.py
-+-- governance/
-|   +-- cost_budgeting.py
-|   +-- pii_sanitizer.py
-|   +-- sat_preconditions.py
-|   +-- schema_validator.py
-+-- ingestion/
-|   +-- gdelt_connector.py
-|   +-- live_adapters.py
-|   +-- live_pipeline.py
-|   +-- registry_inference.py
-|   +-- source_registry.py
-+-- market/
-|   +-- capital_market.py
-+-- memory/
-|   +-- graph.py
-+-- ontology/
-|   +-- model.py
-|   +-- store.py
-|   +-- sql/
-+-- api/
-|   +-- app.py
-|   +-- projection.py
-+-- dashboard/
-|   +-- events_api.py
-|   +-- index.html
-|   +-- styles.css
-|   +-- app.js
-+-- orchestrator/
-|   +-- mission_store.py
-|   +-- mission_supervisor.py
-|   +-- tool_registry.py
-|   +-- workspace_jail.py
-+-- review/
-|   +-- human_review.py
-|   +-- review_cli.py
-+-- main.py
-```
+| Folder in `osint_forge/` | What it holds |
+| --- | --- |
+| `orchestrator/` | Mission lifecycle, SQLite mission store, governed tool calls, workspace limits |
+| `governance/` | Personal-data screening, locked schemas, budgets, report preconditions |
+| `review/` | Human review gate and its command line |
+| `ingestion/` | GDELT and USGS readers, source registry and its checker, live pipeline, source discovery |
+| `ontology/`, `api/` | Typed record store with history, and the read-only HTTP API over it |
+| `analytics/` | Evidence links, source ancestry, source indicators |
+| `memory/`, `market/`, `agents/` | Proposal-gated memory graph, internal credit rules, static role definitions |
+| `dashboard/` | The offline page shown above, and the sanitized event feed |
+
+`runner/` is a separate artifact runner, described in [docs/runner.md](docs/runner.md). [docs/LOCAL_ARCHITECTURE_MAP.md](docs/LOCAL_ARCHITECTURE_MAP.md) maps the files in more detail.
 
 ## Governance Guarantees
 
@@ -95,6 +65,15 @@ osint_forge/
 
 `osint-forge-api --db forge.db` serves the store read-only over HTTP: `/objects`, `/events`, `/claims`, `/assessments`, `/search`, object history, links and neighborhoods, and `/api/events`, a public feed in the shape Live Map already reads. A shared conformance fixture keeps the feed and Live Map's contract in step. See `docs/API.md`.
 
+## Check the source registry
+
+```bash
+python -m osint_forge.ingestion.check_registry                  # config/source_registry.json
+python -m osint_forge.ingestion.check_registry candidate.json   # a proposed registry
+```
+
+It prints JSON and exits 0 (`valid`) or 1 (`review_required`, with the first error). It checks the shape of the file only and opens no source URL. The rules are in the [source policy](docs/LEGAL_SOURCE_POLICY.md#checking-the-registry).
+
 ## USGS Earthquakes
 
 USGS is the first source moved from Live Map into Forge. `osint-forge-usgs` writes the USGS summary feed into the ontology as `event` objects, which then appear in `/api/events`:
@@ -117,94 +96,66 @@ Records need a valid source `updated` timestamp for correction ordering; retriev
 - `osint_forge.market.capital_market` defines `AgentAccount`, `MemoryBid`, `MarketDecision`, `CreditLedger`, `MemoryAuctioneer`, `ReputationEngine`, `BudgetGovernor`, and `AntiGoodhartGuard`.
 - `osint_forge.analytics.source_bias` defines public source/creator indicator scoring with provenance and privacy guardrails.
 - `osint_forge.agents.roles` defines static agent role specifications without autonomous spawning.
-- `osint_forge/dashboard/index.html` is a dense live dashboard scaffold with event map, filters, mission board, source health, memory graph, agent market, contradiction queue, report builder, inspector, and bottom timeline.
 
-## Run A Dry-Run Mission
+## Run a dry-run mission
 
 ```powershell
 python -m osint_forge.main --db .\osint_forge.db dry-run --mission m-001 --query "Analyze public event trends in dry run mode"
 ```
 
-## Run V3.2 Live Map
+Files go to `workspace/m-001`. Add `--gdelt-fixture-dir <folder>` to read your own local JSON or CSV records. Running the same mission again reuses finished steps and adds no duplicate records.
 
-Dry-run remains default. Live collection requires operator approval:
-
-```powershell
-python -m osint_forge.main --db .\osint_forge.db live-map --mission m-live-001 --query "port delays" --source gdelt --live --confirm-live --checklist-approved --max-records 25
-```
-
-Capture a sanitized GDELT response fixture during an approved run:
-
-```powershell
-python -m osint_forge.main --db .\osint_forge.db live-map --mission m-live-001 --query "port delays" --source gdelt --live --confirm-live --checklist-approved --max-records 10 --capture-sanitized-fixture .\tests\fixtures\live\gdelt_capture.json
-```
-
-Read sanitized dashboard events:
-
-```powershell
-python -m osint_forge.main --db .\osint_forge.db events --mission m-live-001
-```
-
-## Source Discovery / Registry Bootstrap
-
-Directory hubs are registry seed inputs only. Use `discover-sources` to turn a captured Start.me, OSINT Framework, or GitHub OSINT list page into disabled source proposals:
-
-```powershell
-python -m osint_forge.main discover-sources --hub-id osint4all --hub-kind startme --hub-url https://start.me/p/L1rEYQ/osint4all --html-file .\workspace\source-discovery\osint4all.html
-```
-
-The output includes extracted links, inferred taxonomy, legal/rate-limit metadata, and `registry_entries` that remain disabled until reviewed and wired to a real connector. See `docs/SOURCE_DISCOVERY_LAYER.md`.
-
-## Dry-Run GDELT Ingestion
-
-The first ingestion slice is fixture-only. It reads synthetic GDELT-like JSON or CSV records from `tests/fixtures/gdelt/`, runs PII scanning before persistence, writes accepted records through `MissionStore.ingested_records`, and logs blocked records as governance events without storing their raw content.
-
-Use the default fixture directory:
-
-```powershell
-python -m osint_forge.main --db .\osint_forge.db dry-run --mission m-gdelt-001 --query "Analyze synthetic public event records"
-```
-
-Or pass an explicit local fixture directory:
-
-```powershell
-python -m osint_forge.main --db .\osint_forge.db dry-run --mission m-gdelt-001 --query "Analyze synthetic public event records" --gdelt-fixture-dir .\tests\fixtures\gdelt
-```
-
-No live network calls are made. Re-running the same mission uses durable `tool_outputs` checkpoints and deterministic record fingerprints, so completed tool work and already-ingested fixture records are not duplicated.
-
-List pending reviews:
+List what needs review, then approve both files:
 
 ```powershell
 python -m osint_forge.review.review_cli --db .\osint_forge.db --mission m-001 list
-```
-
-Approve the generated SAT artifacts:
-
-```powershell
 python -m osint_forge.review.review_cli --db .\osint_forge.db --mission m-001 approve output/sat/ach-evidence-matrix.md --reviewer "analyst" --reason "Dry-run SAT artifact reviewed"
 python -m osint_forge.review.review_cli --db .\osint_forge.db --mission m-001 approve output/sat/devil-advocate-counterarguments.md --reviewer "analyst" --reason "Dry-run SAT artifact reviewed"
 ```
 
-Generate the final report:
+Write the report:
 
 ```powershell
 python -m osint_forge.main --db .\osint_forge.db report --mission m-001
 ```
 
-## Tests
+Mission commands print JSON. When Forge refuses a run, for example because a file is not approved or was changed after review, the JSON gives a `status` and a `reason` and the command exits 1.
+
+## Live GDELT collection
+
+Complete [PRE_INGESTION_CHECKLIST.md](PRE_INGESTION_CHECKLIST.md) first. All three flags are required:
 
 ```powershell
-python -m unittest discover -s tests
+python -m osint_forge.main --db .\osint_forge.db live-map --mission m-live-001 --query "port delays" --source gdelt --live --confirm-live --checklist-approved --max-records 25
 ```
 
-PostgreSQL contract tests run when `FORGE_TEST_DATABASE_URL` points at a disposable database (`pip install 'osint-forge[postgres]'`).
+Add `--capture-sanitized-fixture <file>` to save a sanitized copy of the response for tests. Read the sanitized events with:
 
-The tests cover canonicalized PII blocking, schema drift rejection, review hash binding, GDELT fixture PII gating, ingestion idempotency, resume without rerunning completed tools, artifact reconciliation, SAT fail-closed behavior, report generation after review, red-team cases, live adapter health/dedup/outage behavior, live map safety gates, live audit artifacts, captured GDELT response regression, raw/normalized event separation, source registry validation, source discovery inference/diffing, source-bias provenance requirements, memory graph promotion/rejection/provenance, market bid approval/budget/penalty behavior, and dashboard scaffold coverage.
+```powershell
+python -m osint_forge.main --db .\osint_forge.db events --mission m-live-001
+```
 
-## Next Engineering Step
+Leave out `--mission` to read events from every mission.
 
-Keep GDELT as the only live-capable source until DOC-to-GEO enrichment and real response drift handling are stable. The v3.3 smoke showed DOC article results can lack coordinates, so the map should not be broadened until GEO enrichment is verified. Other sources stay disabled until official clients, credentials, quota policy, and retention controls are reviewed.
+## Source discovery
+
+`discover-sources` turns a saved directory page (Start.me, OSINT Framework or a GitHub list) into source proposals. Every proposal starts disabled until someone reviews it and connects a real reader:
+
+```powershell
+python -m osint_forge.main discover-sources --hub-id osint4all --hub-kind startme --hub-url https://start.me/p/L1rEYQ/osint4all --html-file .\workspace\source-discovery\osint4all.html
+```
+
+See [docs/SOURCE_DISCOVERY_LAYER.md](docs/SOURCE_DISCOVERY_LAYER.md).
+
+## Tests
+
+```bash
+python -m unittest discover -s tests
+node tests/test_dashboard_presentation.cjs
+python -m osint_forge.ingestion.check_registry
+```
+
+PostgreSQL contract tests run when `FORGE_TEST_DATABASE_URL` points at a disposable database (`pip install 'osint-forge[postgres]'`). Without it they are skipped.
 
 ## License
 

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Legal source registry",
+  "description": "Local configuration declarations. Source ID uniqueness is checked across entries by SourceRegistry.",
+  "type": "object",
+  "required": ["sources"],
+  "properties": {
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source_id", "display_name", "adapter", "api_docs_url", "auth_required",
+          "enabled", "legal_basis", "collection_mode", "rate_limit", "rate_limit_policy",
+          "allowed_use", "pii_risk", "pii_policy", "license_notes", "storage_policy",
+          "live_enabled_default", "live_capable", "operator_approval_required",
+          "last_verified_at", "raw_payload_retention", "notes"
+        ],
+        "properties": {
+          "source_id": { "type": "string", "pattern": "\\S" },
+          "display_name": { "type": "string", "pattern": "\\S" },
+          "adapter": { "type": "string", "pattern": "\\S" },
+          "api_docs_url": { "type": "string", "pattern": "\\S" },
+          "auth_required": { "type": "boolean" },
+          "enabled": { "type": "boolean" },
+          "legal_basis": { "type": "string", "pattern": "\\S" },
+          "collection_mode": { "type": "string", "pattern": "\\S" },
+          "rate_limit": { "type": "string", "pattern": "\\S" },
+          "rate_limit_policy": { "type": "string", "pattern": "\\S" },
+          "allowed_use": { "type": "string", "pattern": "\\S" },
+          "pii_risk": { "type": "string", "enum": ["low", "medium", "high"] },
+          "pii_policy": { "type": "string", "pattern": "\\S" },
+          "license_notes": { "type": "string", "pattern": "\\S" },
+          "storage_policy": { "type": "string", "pattern": "\\S" },
+          "live_enabled_default": { "type": "boolean" },
+          "live_capable": { "type": "boolean" },
+          "operator_approval_required": { "type": "boolean" },
+          "last_verified_at": { "type": "string", "pattern": "\\S" },
+          "raw_payload_retention": { "type": "string", "pattern": "\\S" },
+          "notes": { "type": "string", "pattern": "\\S" }
+        }
+      }
+    }
+  }
+}

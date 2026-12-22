@@ -2,6 +2,25 @@
 
 v3.2 is the pre-ingestion hardening layer. It exists to make resume, artifacts, review, and dry-run ingestion trustworthy before live OSINT collection is enabled.
 
+## What the supervisor is responsible for
+
+`MissionSupervisor` owns:
+
+- mission status, checkpoints and resume
+- the locked schemas and the tools a mission may call, always through `ToolRegistry.run_governed_tool()`
+- writing artifacts, recording their hashes and asking for review
+- checking the report preconditions and writing the report
+
+It does not own:
+
+- approving or rejecting a review. A person does that through the review command and `HumanReviewGate`.
+- live collection. `LiveMapIngestionService` does that behind the source registry and operator flags.
+- the ontology store or the HTTP API.
+
+In a dry run the SAT files and the report are fixed sample text. They prove the workflow, not a finding about the world.
+
+Running a completed mission again verifies its files and approvals and leaves it `completed`. It does not reopen review.
+
 ## Tool Execution Ledger
 
 Every governed tool call has a stable idempotency key derived from:

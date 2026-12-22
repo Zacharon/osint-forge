@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -157,6 +156,10 @@ class MissionSupervisor:
             )
             self.save_checkpoint()
             return {"status": self.context.status.value, "reason": query_check.reason}
+
+        if self.context.status is MissionStatus.COMPLETED:
+            # Resume just verified the report and its approvals. Nothing is left to review.
+            return self.context.snapshot()
 
         self.context.status = MissionStatus.RUNNING
         collector = await self._run_step("collector", fixture_dir=str(self.gdelt_fixture_dir))
@@ -426,5 +429,8 @@ async def run_dry_run_mission(
         supervisor.store.log_event(supervisor.context.mission_id, "GOVERNANCE_BLOCKED", {"error": str(exc)})
         supervisor.save_checkpoint()
         return {"status": supervisor.context.status.value, "error": str(exc)}
+    except ReportPreconditionError as exc:
+        # Resume recorded why it stopped before raising.
+        return {"status": supervisor.context.status.value, "mission_id": mission_id, "reason": str(exc)}
     finally:
         supervisor.store.close()

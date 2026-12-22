@@ -28,6 +28,17 @@ Each registry entry declares:
 - `raw_payload_retention`
 - `notes`
 
+## Checking the registry
+
+`python -m osint_forge.ingestion.check_registry [file]` checks a registry offline against [`schemas/source_registry.schema.json`](../schemas/source_registry.schema.json) and the loader's own rules:
+
+- The file is a JSON object with a `sources` list. An empty list and extra fields are allowed.
+- Every field listed above is present, even where the Python class has a default.
+- Text fields are nonblank strings, flags are JSON `true` or `false`, and `pii_risk` is `low`, `medium` or `high`.
+- Source IDs are unique, and no JSON member is repeated.
+
+A `valid` result covers the shape of the declarations only. It does not prove source terms, verification dates, a working adapter or operator approval, and it does not run the live gate.
+
 ## Guardrails
 
 - No private groups.

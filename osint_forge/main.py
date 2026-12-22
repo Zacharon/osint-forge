@@ -6,9 +6,11 @@ import argparse
 import asyncio
 import json
 from pathlib import Path
+from typing import Any
 
 from osint_forge.dashboard.events_api import dashboard_events_response
 from osint_forge.governance.pii_sanitizer import PIISanitizer
+from osint_forge.governance.sat_preconditions import ReportPreconditionError
 from osint_forge.ingestion.live_adapters import AdapterError
 from osint_forge.ingestion.live_pipeline import (
     LiveIngestionDenied,
@@ -20,6 +22,38 @@ from osint_forge.ingestion.registry_inference import DirectoryHub, SourceDiscove
 from osint_forge.ingestion.source_registry import SourceRegistry
 from osint_forge.orchestrator.mission_store import MissionStore
 from osint_forge.orchestrator.mission_supervisor import MissionSupervisor, run_dry_run_mission
+
+# A run that was refused or could not finish exits 1, so a script can tell.
+REFUSED_STATUSES = {
+    "governance_blocked",
+    "mission_not_found",
+    "pii_rejected",
+    "report_blocked",
+    "resume_blocked_hash_mismatch",
+    "resume_blocked_missing_artifact",
+    "resume_blocked_tampered",
+    "source_discovery_failed",
+    "source_error",
+}
+
+
+def _resume_mission(args: argparse.Namespace, workspace: Path, *, report: bool) -> dict[str, Any]:
+    supervisor = MissionSupervisor(args.mission, args.query, workspace_root=workspace, db_path=args.db)
+    try:
+        if not supervisor.store.mission_exists(args.mission):
+            return {"status": "mission_not_found", "mission_id": args.mission, "reason": "no mission with this id in the database"}
+        try:
+            snapshot = supervisor.resume()
+        except ReportPreconditionError as exc:
+            return {"status": supervisor.context.status.value, "mission_id": args.mission, "reason": str(exc)}
+        if not report:
+            return snapshot
+        try:
+            return supervisor.generate_report()
+        except ReportPreconditionError as exc:
+            return {"status": "report_blocked", "mission_id": args.mission, "reason": str(exc)}
+    finally:
+        supervisor.store.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -72,23 +106,12 @@ def main(argv: list[str] | None = None) -> int:
     discover_p.add_argument("--previous-snapshot", default=None, help="Optional previous source graph JSON for daily diff output")
 
     args = parser.parse_args(argv)
-    workspace = Path(args.workspace) if getattr(args, "workspace", None) else Path("workspace") / getattr(args, "mission", "dashboard")
+    workspace = Path(args.workspace) if getattr(args, "workspace", None) else Path("workspace") / (getattr(args, "mission", None) or "dashboard")
 
     if args.command == "dry-run":
         result = asyncio.run(run_dry_run_mission(args.mission, args.query, workspace, args.db, args.gdelt_fixture_dir))
-    elif args.command == "resume":
-        supervisor = MissionSupervisor(args.mission, args.query, workspace_root=workspace, db_path=args.db)
-        try:
-            result = supervisor.resume()
-        finally:
-            supervisor.store.close()
-    elif args.command == "report":
-        supervisor = MissionSupervisor(args.mission, args.query, workspace_root=workspace, db_path=args.db)
-        try:
-            supervisor.resume()
-            result = supervisor.generate_report()
-        finally:
-            supervisor.store.close()
+    elif args.command in {"resume", "report"}:
+        result = _resume_mission(args, workspace, report=args.command == "report")
     elif args.command == "live-map":
         store = MissionStore(args.db)
         store.create_mission(args.mission, args.query, status="live_ingestion")
@@ -174,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
             result = {"status": "source_discovery_failed", "hub_id": args.hub_id, "reason": str(exc)}
 
     print(json.dumps(result, indent=2, sort_keys=True))
-    return 0
+    return 1 if result.get("status") in REFUSED_STATUSES else 0
 
 
 if __name__ == "__main__":
