@@ -1,0 +1,326 @@
+{
+  "evidence_class": "local runtime, real CLI subprocesses, fictional fixture",
+  "python": "3.11.15",
+  "steps": [
+    {
+      "step": "ingest case (human)",
+      "argv": [
+        "ingest"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "status": "ingested",
+        "blocked_sources": [
+          "SRC-9"
+        ]
+      }
+    },
+    {
+      "step": "ask Q1",
+      "argv": [
+        "ask"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "status": "awaiting_review",
+        "replayed": false,
+        "error": null,
+        "finding_hash": "b30d33d1ed56c7901c0722bd757916e5f0393c59a0e9ae37316b50dd998076af",
+        "finding_status": "supported_with_conflicts"
+      }
+    },
+    {
+      "step": "ask Q1 again, same key",
+      "argv": [
+        "ask"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "status": "awaiting_review",
+        "replayed": true,
+        "error": null,
+        "finding_hash": "b30d33d1ed56c7901c0722bd757916e5f0393c59a0e9ae37316b50dd998076af",
+        "finding_status": "supported_with_conflicts"
+      }
+    },
+    {
+      "step": "same key, different question",
+      "argv": [
+        "ask"
+      ],
+      "exit": 4,
+      "expected_exit": 4,
+      "summary": {
+        "error": "idempotency_conflict",
+        "message": "idempotency key already used with a different case or question"
+      }
+    },
+    {
+      "step": "review with stale hash",
+      "argv": [
+        "review"
+      ],
+      "exit": 4,
+      "expected_exit": 4,
+      "summary": {
+        "error": "conflict",
+        "message": "finding hash does not match the reviewed finding"
+      }
+    },
+    {
+      "step": "agent tries review",
+      "argv": [
+        "agent-call"
+      ],
+      "exit": 3,
+      "expected_exit": 3,
+      "summary": {
+        "ok": false,
+        "error": {
+          "code": "denied",
+          "message": "review denied: human_only_action"
+        }
+      }
+    },
+    {
+      "step": "agent tries deanonymize",
+      "argv": [
+        "agent-call"
+      ],
+      "exit": 3,
+      "expected_exit": 3,
+      "summary": {
+        "ok": false,
+        "error": {
+          "code": "denied",
+          "message": "deanonymize denied: forbidden_action: outside the educational, analyst-facing scope"
+        }
+      }
+    },
+    {
+      "step": "independent verify",
+      "argv": [
+        "verify"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "ok": true,
+        "problems": []
+      }
+    },
+    {
+      "step": "replay in fresh process",
+      "argv": [
+        "replay"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "match": true
+      }
+    },
+    {
+      "step": "human approves",
+      "argv": [
+        "review"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "status": "approved",
+        "error": null,
+        "finding_hash": "b30d33d1ed56c7901c0722bd757916e5f0393c59a0e9ae37316b50dd998076af",
+        "finding_status": "supported_with_conflicts"
+      }
+    },
+    {
+      "step": "approve again",
+      "argv": [
+        "review"
+      ],
+      "exit": 4,
+      "expected_exit": 4,
+      "summary": {
+        "error": "conflict",
+        "message": "job is approved, not awaiting_review"
+      }
+    },
+    {
+      "step": "submit Q3 (queued)",
+      "argv": [
+        "submit"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "status": "queued",
+        "replayed": false,
+        "error": null,
+        "finding_hash": null
+      }
+    },
+    {
+      "step": "cancel queued job",
+      "argv": [
+        "cancel"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "status": "cancelled",
+        "error": null,
+        "finding_hash": null
+      }
+    },
+    {
+      "step": "cancel finished job",
+      "argv": [
+        "cancel"
+      ],
+      "exit": 4,
+      "expected_exit": 4,
+      "summary": {
+        "error": "conflict",
+        "message": "job is cancelled; nothing to cancel"
+      }
+    },
+    {
+      "step": "agent asks Q4-style question",
+      "argv": [
+        "agent-call"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "ok": true,
+        "result_status": "succeeded"
+      }
+    },
+    {
+      "step": "typed retrieval",
+      "argv": [
+        "retrieve"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "count": 2,
+        "first": [
+          "AS-07",
+          "AS-08"
+        ],
+        "outcomes": []
+      }
+    },
+    {
+      "step": "retrieval of an untyped kind",
+      "argv": [
+        "retrieve"
+      ],
+      "exit": 2,
+      "expected_exit": 2,
+      "summary": {
+        "error": "invalid_request",
+        "message": "unsupported retrieval kind: 'person'; allowed: ['account', 'assertion', 'organization', 'source', 'transfer']"
+      }
+    },
+    {
+      "step": "recover orphaned jobs",
+      "argv": [
+        "recover"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "recovered": []
+      }
+    },
+    {
+      "step": "receipts",
+      "argv": [
+        "receipts"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "count": 17,
+        "first": [
+          "ingested",
+          "replayed",
+          "queued",
+          "awaiting_review",
+          "running",
+          "conflict",
+          "denied",
+          "conflict",
+          "denied",
+          "approved",
+          "conflict",
+          "accepted"
+        ],
+        "outcomes": [
+          "accepted",
+          "approved",
+          "awaiting_review",
+          "conflict",
+          "denied",
+          "ingested",
+          "queued",
+          "replayed",
+          "running",
+          "succeeded"
+        ]
+      }
+    },
+    {
+      "step": "trace",
+      "argv": [
+        "trace"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "count": 12,
+        "first": [
+          "job_submitted",
+          "job_started",
+          "step_started",
+          "step_completed",
+          "step_started",
+          "step_completed",
+          "step_started",
+          "step_completed",
+          "step_started",
+          "step_completed",
+          "job_completed",
+          "job_reviewed"
+        ],
+        "outcomes": []
+      }
+    },
+    {
+      "step": "export evidence bundle",
+      "argv": [
+        "export"
+      ],
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "evidence_links": 7
+      }
+    },
+    {
+      "step": "blocked source text absent from DB",
+      "exit": 0,
+      "expected_exit": 0,
+      "summary": {
+        "email_bytes_found": false
+      }
+    }
+  ],
+  "failures": []
+}

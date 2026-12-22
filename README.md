@@ -87,6 +87,16 @@ An unchanged feature writes nothing, and a USGS correction becomes a new revisio
 
 Records need a valid source `updated` timestamp for correction ordering; retrieval time never substitutes for it. A newer withdrawal advances that timestamp even when the event is already withdrawn. Missing records in a rolling summary feed are not treated as withdrawals. Explicit deletion of an unknown id currently writes nothing; withdrawal history is retained for previously ingested events.
 
+## Investigative Assistant (fixture-only)
+
+`osint_forge.investigation` answers funds-path, outflow and mention-resolution questions over a fictional case file. Every link must cite verbatim, hash-checked source text. Name-alike organizations are never merged. Copies count once as corroboration. Positive findings need human review. Jobs are durable SQLite jobs with idempotent retry, cancel and crash recovery, and traces are redacted. No model or network calls; no real people or accounts.
+
+```powershell
+python -m osint_forge.investigation --db .\workspace\investigation.db ask --case-file .\tests\fixtures\investigation\case_harbor_grants.json --question-id Q1 --key q1
+```
+
+Runbook, capability contract, benchmarks and limits: [docs/INVESTIGATIVE_ASSISTANT.md](docs/INVESTIGATIVE_ASSISTANT.md). Acceptance: `python -m pytest -q tests/test_investigative_assistant.py`.
+
 ## Agentic Intelligence Layers
 
 - `osint_forge.ingestion.live_adapters` defines `IngestionAdapter`, `NormalizedOSINTEvent`, health tracking, raw-payload storage, deduplication, rate limiting, retries, and source-specific adapters for GDELT, Reddit, Telegram, and X.

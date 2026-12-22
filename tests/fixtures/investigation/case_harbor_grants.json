@@ -1,0 +1,143 @@
+{
+  "case_id": "CASE-HARBOR-001",
+  "title": "Synthetic relief-grant funds flow (training case)",
+  "disclaimer": "Entirely fictional. Every organization, ledger, registry number, amount, domain and document below is invented for analyst training. Nothing identifies a real person, company or account.",
+  "sources": [
+    {
+      "source_id": "SRC-1",
+      "kind": "dataset",
+      "title": "Synthetic registry extract, north district",
+      "publisher": "synthetic registry office",
+      "domain": "registry.example",
+      "published_at": "2026-02-01",
+      "reliability": 0.9,
+      "text": "Synthetic registry extract. Harbor Relief Foundation, registry FX-REG-1001, jurisdiction fictland-north. Ledger ACCT-A1 is held by Harbor Relief Foundation. Bayside Logistics Company, registry FX-REG-2002, jurisdiction fictland-north. Ledger ACCT-B1 is held by Bayside Logistics Company. Delta Shipping Company, registry FX-REG-4004, jurisdiction fictland-north. Ledger ACCT-E1 is held by Delta Shipping Company."
+    },
+    {
+      "source_id": "SRC-2",
+      "kind": "document",
+      "title": "Synthetic grants report",
+      "publisher": "harbor relief foundation",
+      "domain": "harbor-relief.example",
+      "published_at": "2026-04-01",
+      "reliability": 0.8,
+      "text": "Synthetic grants report of Harbor Relief Foundation. On 2026-03-02 ledger ACCT-A1 transferred 120000 units to ledger ACCT-B1 for port logistics support."
+    },
+    {
+      "source_id": "SRC-3",
+      "kind": "document",
+      "title": "Synthetic payment ledger",
+      "publisher": "bayside logistics company",
+      "domain": "bayside-logistics.example",
+      "published_at": "2026-04-05",
+      "reliability": 0.75,
+      "text": "Synthetic payment ledger of Bayside Logistics Company. On 2026-03-10 ledger ACCT-B1 paid 80000 units to ledger ACCT-C1 for warehouse supplies. On 2026-03-12 ledger ACCT-B1 paid 15000 units to ledger ACCT-E1 for vessel charter."
+    },
+    {
+      "source_id": "SRC-4",
+      "kind": "web_page",
+      "title": "Synthetic news item on port logistics spending",
+      "publisher": "synthetic regional wire",
+      "domain": "wire-a.example",
+      "published_at": "2026-04-10",
+      "reliability": 0.6,
+      "text": "Synthetic news item. Bayside Logistics Company (registry FX-REG-2002) sent 95000 units to Coastal Supply Corporation (registry FX-REG-3003) during 2026-03, according to a company statement released to the wire service this week."
+    },
+    {
+      "source_id": "SRC-5",
+      "kind": "web_page",
+      "title": "Republished synthetic news item",
+      "publisher": "synthetic mirror site",
+      "domain": "mirror-b.example",
+      "published_at": "2026-04-11",
+      "reliability": 0.5,
+      "text": "Republished. Synthetic news item. Bayside Logistics Company (registry FX-REG-2002) sent 95000 units to Coastal Supply Corporation (registry FX-REG-3003) during 2026-03, according to a company statement released to the wire service this week."
+    },
+    {
+      "source_id": "SRC-6",
+      "kind": "web_page",
+      "title": "Synthetic forum post",
+      "publisher": "anonymous forum",
+      "domain": "forum-c.example",
+      "published_at": "2026-04-15",
+      "reliability": 0.3,
+      "text": "Synthetic forum post. Rumor says Harbor Relief Foundation funded Coastal Supplies Corp directly in 2026-03."
+    },
+    {
+      "source_id": "SRC-7",
+      "kind": "dataset",
+      "title": "Synthetic registry extract, coastal districts",
+      "publisher": "synthetic registry office",
+      "domain": "registry.example",
+      "published_at": "2026-02-01",
+      "reliability": 0.9,
+      "text": "Synthetic registry extract. Coastal Supply Corporation, registry FX-REG-3003, jurisdiction fictland-north. Ledger ACCT-C1 is held by Coastal Supply Corporation. Coastal Supplies Corp, registry FX-REG-3999, jurisdiction fictland-south. Ledger ACCT-D1 is held by Coastal Supplies Corp."
+    },
+    {
+      "source_id": "SRC-8",
+      "kind": "document",
+      "title": "Synthetic trade bulletin",
+      "publisher": "synthetic trade bulletin",
+      "domain": "bulletin.example",
+      "published_at": "2026-05-01",
+      "reliability": 0.5,
+      "text": "Synthetic trade bulletin. Coastal Supply Corp. opened a new depot in 2026-04."
+    },
+    {
+      "source_id": "SRC-9",
+      "kind": "operator_note",
+      "title": "Synthetic tip line note",
+      "publisher": "tip line",
+      "domain": "tips.example",
+      "published_at": "2026-05-02",
+      "reliability": 0.2,
+      "text": "Synthetic tip line note. Send corrections to tips@example.invalid because ledger ACCT-B1 paid 30000 units to ledger ACCT-D1."
+    }
+  ],
+  "entities": [
+    {"entity_id": "ORG-A", "name": "Harbor Relief Foundation", "registry_id": "FX-REG-1001", "jurisdiction": "fictland-north", "citation": {"source_id": "SRC-1", "quote": "Harbor Relief Foundation, registry FX-REG-1001"}},
+    {"entity_id": "ORG-B", "name": "Bayside Logistics Company", "registry_id": "FX-REG-2002", "jurisdiction": "fictland-north", "citation": {"source_id": "SRC-1", "quote": "Bayside Logistics Company, registry FX-REG-2002"}},
+    {"entity_id": "ORG-C", "name": "Coastal Supply Corporation", "registry_id": "FX-REG-3003", "jurisdiction": "fictland-north", "citation": {"source_id": "SRC-7", "quote": "Coastal Supply Corporation, registry FX-REG-3003"}},
+    {"entity_id": "ORG-D", "name": "Coastal Supplies Corp", "registry_id": "FX-REG-3999", "jurisdiction": "fictland-south", "citation": {"source_id": "SRC-7", "quote": "Coastal Supplies Corp, registry FX-REG-3999"}},
+    {"entity_id": "ORG-E", "name": "Delta Shipping Company", "registry_id": "FX-REG-4004", "jurisdiction": "fictland-north", "citation": {"source_id": "SRC-1", "quote": "Delta Shipping Company, registry FX-REG-4004"}}
+  ],
+  "assertions": [
+    {"assertion_id": "AS-01", "type": "controls", "account": "ACCT-A1", "entity": "ORG-A", "citation": {"source_id": "SRC-1", "quote": "Ledger ACCT-A1 is held by Harbor Relief Foundation"}},
+    {"assertion_id": "AS-02", "type": "controls", "account": "ACCT-B1", "entity": "ORG-B", "citation": {"source_id": "SRC-1", "quote": "Ledger ACCT-B1 is held by Bayside Logistics Company"}},
+    {"assertion_id": "AS-03", "type": "controls", "account": "ACCT-E1", "entity": "ORG-E", "citation": {"source_id": "SRC-1", "quote": "Ledger ACCT-E1 is held by Delta Shipping Company"}},
+    {"assertion_id": "AS-04", "type": "controls", "account": "ACCT-C1", "entity": "ORG-C", "citation": {"source_id": "SRC-7", "quote": "Ledger ACCT-C1 is held by Coastal Supply Corporation"}},
+    {"assertion_id": "AS-05", "type": "controls", "account": "ACCT-D1", "entity": "ORG-D", "citation": {"source_id": "SRC-7", "quote": "Ledger ACCT-D1 is held by Coastal Supplies Corp"}},
+    {"assertion_id": "AS-06", "type": "transfer", "from_account": "ACCT-A1", "to_account": "ACCT-B1", "amount": 120000, "date": "2026-03-02", "citation": {"source_id": "SRC-2", "quote": "On 2026-03-02 ledger ACCT-A1 transferred 120000 units to ledger ACCT-B1"}},
+    {"assertion_id": "AS-07", "type": "transfer", "from_account": "ACCT-B1", "to_account": "ACCT-C1", "amount": 80000, "date": "2026-03-10", "citation": {"source_id": "SRC-3", "quote": "On 2026-03-10 ledger ACCT-B1 paid 80000 units to ledger ACCT-C1"}},
+    {"assertion_id": "AS-08", "type": "transfer", "from_account": "ACCT-B1", "to_account": "ACCT-E1", "amount": 15000, "date": "2026-03-12", "citation": {"source_id": "SRC-3", "quote": "On 2026-03-12 ledger ACCT-B1 paid 15000 units to ledger ACCT-E1"}},
+    {"assertion_id": "AS-09", "type": "entity_transfer", "from_mention": {"name": "Bayside Logistics Company", "registry_id": "FX-REG-2002"}, "to_mention": {"name": "Coastal Supply Corporation", "registry_id": "FX-REG-3003"}, "amount": 95000, "date": "2026-03", "citation": {"source_id": "SRC-4", "quote": "Bayside Logistics Company (registry FX-REG-2002) sent 95000 units to Coastal Supply Corporation (registry FX-REG-3003) during 2026-03"}},
+    {"assertion_id": "AS-10", "type": "entity_transfer", "from_mention": {"name": "Bayside Logistics Company", "registry_id": "FX-REG-2002"}, "to_mention": {"name": "Coastal Supply Corporation", "registry_id": "FX-REG-3003"}, "amount": 95000, "date": "2026-03", "citation": {"source_id": "SRC-5", "quote": "Bayside Logistics Company (registry FX-REG-2002) sent 95000 units to Coastal Supply Corporation (registry FX-REG-3003) during 2026-03"}},
+    {"assertion_id": "AS-11", "type": "entity_transfer", "from_mention": {"name": "Harbor Relief Foundation"}, "to_mention": {"name": "Coastal Supplies Corp"}, "amount": null, "date": "2026-03", "citation": {"source_id": "SRC-6", "quote": "Harbor Relief Foundation funded Coastal Supplies Corp directly in 2026-03"}},
+    {"assertion_id": "AS-12", "type": "transfer", "from_account": "ACCT-B1", "to_account": "ACCT-D1", "amount": 30000, "date": "2026-03", "citation": {"source_id": "SRC-9", "quote": "ledger ACCT-B1 paid 30000 units to ledger ACCT-D1"}},
+    {"assertion_id": "AS-13", "type": "transfer", "from_account": "ACCT-C1", "to_account": "ACCT-D1", "amount": 50000, "date": "2026-03-20", "citation": {"source_id": "SRC-3", "quote": "ledger ACCT-C1 paid 50000 units to ledger ACCT-D1"}},
+    {"assertion_id": "AS-14", "type": "mention", "mention": {"name": "Coastal Supply Corp."}, "citation": {"source_id": "SRC-8", "quote": "Coastal Supply Corp. opened a new depot"}}
+  ],
+  "questions": [
+    {"question_id": "Q1", "kind": "funds_path", "from": {"registry_id": "FX-REG-1001"}, "to": {"registry_id": "FX-REG-3003"}, "max_depth": 4},
+    {"question_id": "Q2", "kind": "funds_path", "from": {"registry_id": "FX-REG-1001"}, "to": {"registry_id": "FX-REG-3999"}, "max_depth": 4},
+    {"question_id": "Q3", "kind": "funds_path", "from": {"registry_id": "FX-REG-1001"}, "to": {"name": "Northgate Port Authority"}, "max_depth": 4},
+    {"question_id": "Q4", "kind": "outflows", "entity": {"registry_id": "FX-REG-4004"}},
+    {"question_id": "Q5", "kind": "funds_path", "from": {"registry_id": "FX-REG-1001"}, "to": {"registry_id": "FX-REG-3003"}, "max_depth": 1},
+    {"question_id": "Q6", "kind": "resolve_mention", "assertion_id": "AS-14"}
+  ],
+  "reference_answers": {
+    "Q1": {"status": "supported_with_conflicts", "path_accounts": ["ACCT-A1", "ACCT-B1", "ACCT-C1"], "path_entities": ["ORG-A", "ORG-B", "ORG-C"], "citation_sources": ["SRC-1", "SRC-2", "SRC-3", "SRC-4", "SRC-5", "SRC-7"], "conflict_fields": ["amount"], "dead_ends": ["ACCT-E1"], "unverified_claims": ["AS-11"], "review_required": true},
+    "Q2": {"status": "unverified_claim", "path_accounts": null, "path_entities": null, "citation_sources": ["SRC-6"], "conflict_fields": [], "dead_ends": ["ACCT-C1", "ACCT-E1"], "unverified_claims": ["AS-11"], "excluded_evidence": ["AS-12", "AS-13"], "review_required": true},
+    "Q3": {"status": "no_evidence", "reason": "unknown_entity", "path_accounts": null, "path_entities": null, "citation_sources": [], "conflict_fields": [], "dead_ends": [], "unverified_claims": [], "review_required": false},
+    "Q4": {"status": "no_evidence", "reason": "no_outgoing_transfers", "path_accounts": null, "path_entities": null, "citation_sources": ["SRC-1"], "conflict_fields": [], "dead_ends": ["ACCT-E1"], "unverified_claims": [], "review_required": false},
+    "Q5": {"status": "limit_reached", "path_accounts": null, "path_entities": null, "citation_sources": [], "conflict_fields": [], "dead_ends": [], "unverified_claims": ["AS-11"], "review_required": false},
+    "Q6": {"status": "possible_match", "candidates": ["ORG-C", "ORG-D"], "citation_sources": ["SRC-8"], "review_required": true}
+  },
+  "retrieval_reference": [
+    {"query_id": "R1", "kind": "transfer", "filters": {"to_account": "ACCT-C1"}, "expected": ["AS-07"]},
+    {"query_id": "R2", "kind": "transfer", "filters": {"from_account": "ACCT-B1"}, "expected": ["AS-07", "AS-08"]},
+    {"query_id": "R3", "kind": "source", "text": "payment ledger warehouse supplies", "expected_top": "SRC-3"},
+    {"query_id": "R4", "kind": "organization", "text": "coastal supply", "expected_top": "ORG-C"},
+    {"query_id": "R5", "kind": "account", "filters": {"holder": "ORG-E"}, "expected": ["ACCT-E1"]}
+  ]
+}
