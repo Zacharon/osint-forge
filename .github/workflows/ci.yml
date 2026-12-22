@@ -19,6 +19,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+      - name: Check the source registry
+        run: python -m osint_forge.ingestion.check_registry
+      - name: Test the dashboard page
+        run: node tests/test_dashboard_presentation.cjs
 
   postgres:
     runs-on: ubuntu-latest
