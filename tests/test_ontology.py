@@ -227,5 +227,25 @@ class PostgresOntologyStoreTests(StoreContract, unittest.TestCase):
         admin.close()
 
 
+class PlaceholderTranslatorTests(unittest.TestCase):
+    def test_translates_only_parameter_placeholders(self) -> None:
+        from osint_forge.ontology.store import translate_placeholders
+
+        sql = (
+            "SELECT 'is this ok?', 'don''t ask?', \"col?\", \"a\"\"?b\" "
+            "-- what? \n"
+            "/* why? */ "
+            "FROM ontology_objects WHERE id = ? AND label = ? AND note != 'really?'"
+        )
+        expected = (
+            "SELECT 'is this ok?', 'don''t ask?', \"col?\", \"a\"\"?b\" "
+            "-- what? \n"
+            "/* why? */ "
+            "FROM ontology_objects WHERE id = %s AND label = %s AND note != 'really?'"
+        )
+        self.assertEqual(translate_placeholders(sql, "%s"), expected)
+        self.assertEqual(translate_placeholders(sql, "?"), sql)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,15 +10,15 @@ from __future__ import annotations
 import argparse
 import json
 from typing import Any, Callable, Iterable
-from urllib.parse import parse_qs, unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from osint_forge.api.projection import events_feed
 from osint_forge.ontology import OBJECT_TYPES, OntologyError, OntologyObject, OntologyStore
 
 JSON_HEADERS = [
     ("Content-Type", "application/json; charset=utf-8"),
-    ("Access-Control-Allow-Origin", "*"),
     ("X-Content-Type-Options", "nosniff"),
+    ("Vary", "Origin"),
 ]
 MAX_LIMIT = 500
 TYPE_ROUTES = {"/events": "event", "/claims": "claim", "/assessments": "assessment"}
@@ -68,6 +68,28 @@ def _object_type(query: dict[str, str]) -> str | None:
     return value
 
 
+def _allowed_cors_origin(origin: str | None) -> str | None:
+    """Return ``origin`` only when it is an exact HTTP loopback origin."""
+    if not origin or any(ch.isspace() for ch in origin):
+        return None
+    try:
+        parsed = urlsplit(origin)
+        _ = parsed.port
+    except ValueError:
+        return None
+    if (
+        parsed.scheme == "http"
+        and parsed.hostname in {"127.0.0.1", "localhost"}
+        and parsed.username is None
+        and parsed.password is None
+        and parsed.path == ""
+        and parsed.query == ""
+        and parsed.fragment == ""
+    ):
+        return origin
+    return None
+
+
 class ForgeApi:
     """WSGI callable: ``ForgeApi(store)``."""
 
@@ -78,8 +100,10 @@ class ForgeApi:
         method = environ.get("REQUEST_METHOD", "GET")
         path = environ.get("PATH_INFO") or "/"
         query = {k: v[-1] for k, v in parse_qs(environ.get("QUERY_STRING", ""), keep_blank_values=True).items()}
+        cors_origin = _allowed_cors_origin(environ.get("HTTP_ORIGIN"))
+        cors_headers = [("Access-Control-Allow-Origin", cors_origin)] if cors_origin else []
         if method == "OPTIONS":
-            return self._respond(start_response, 204, None, [("Access-Control-Allow-Methods", "GET, OPTIONS")])
+            return self._respond(start_response, 204, None, cors_headers + [("Access-Control-Allow-Methods", "GET, OPTIONS")])
         try:
             if method != "GET":
                 raise ApiError(405, "method-not-allowed", "This API is read-only; use GET.")
@@ -90,7 +114,7 @@ class ForgeApi:
             status, body = 400, {"error": "invalid-request", "message": str(exc)}
         except Exception:  # noqa: BLE001 - never leak stack traces
             status, body = 500, {"error": "internal-error", "message": "The request could not be completed."}
-        extra = [("Cache-Control", "public, max-age=30")] if path == "/api/events" and status == 200 else [("Cache-Control", "no-store")]
+        extra = cors_headers + ([("Cache-Control", "public, max-age=30")] if path == "/api/events" and status == 200 else [("Cache-Control", "no-store")])
         return self._respond(start_response, status, body, extra)
 
     def route(self, path: str, query: dict[str, str]) -> dict[str, Any]:

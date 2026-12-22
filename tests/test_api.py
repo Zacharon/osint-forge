@@ -164,21 +164,46 @@ class ForgeApiTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.store.close()
 
-    def call(self, path: str, query: str = "", method: str = "GET") -> tuple[int, dict, dict | None]:
+    def call(
+        self, path: str, query: str = "", method: str = "GET", origin: str | None = None
+    ) -> tuple[int, dict, dict | None]:
         captured: dict = {}
 
         def start_response(status: str, headers: list) -> None:
             captured["status"] = int(status.split()[0])
             captured["headers"] = dict(headers)
 
-        environ = {"REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": query, "wsgi.input": io.BytesIO()}
+        environ: dict = {"REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": query, "wsgi.input": io.BytesIO()}
+        if origin is not None:
+            environ["HTTP_ORIGIN"] = origin
         body = b"".join(self.api(environ, start_response))
         return captured["status"], captured["headers"], json.loads(body) if body else None
 
     def test_health_and_cors(self) -> None:
         status, headers, body = self.call("/health")
         self.assertEqual((status, body), (200, {"status": "ok"}))
-        self.assertEqual(headers["Access-Control-Allow-Origin"], "*")
+        self.assertNotIn("Access-Control-Allow-Origin", headers)
+        self.assertEqual(headers["Vary"], "Origin")
+
+        for allowed in ("http://127.0.0.1", "http://127.0.0.1:8080", "http://localhost", "http://localhost:3000"):
+            _, h, _ = self.call("/health", origin=allowed)
+            self.assertEqual(h["Access-Control-Allow-Origin"], allowed)
+            _, opt_h, _ = self.call("/health", method="OPTIONS", origin=allowed)
+            self.assertEqual(opt_h["Access-Control-Allow-Origin"], allowed)
+
+        for disallowed in (
+            "https://evil.example",
+            "http://evil.example",
+            "http://127.0.0.1.evil.example",
+            "http://localhost@evil.example",
+            "http://127.0.0.1:8080/path",
+            "https://127.0.0.1:8080",
+            "null",
+        ):
+            _, h, _ = self.call("/health", origin=disallowed)
+            self.assertNotIn("Access-Control-Allow-Origin", h, f"origin {disallowed!r} must not be echoed")
+            _, opt_h, _ = self.call("/health", method="OPTIONS", origin=disallowed)
+            self.assertNotIn("Access-Control-Allow-Origin", opt_h, f"OPTIONS origin {disallowed!r} must not be echoed")
 
     def test_list_routes_filter_by_type_text_and_bbox(self) -> None:
         _, _, events = self.call("/events")

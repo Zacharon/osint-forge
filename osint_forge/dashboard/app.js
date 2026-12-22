@@ -1,3 +1,6 @@
+// Sample case for the lower half of the page. Everything in `state` except `sources` is invented.
+const SAMPLE_BOUNDS = { west: 13, east: 29, north: 58.6, south: 53.6 };
+
 const state = {
   events: [
     {
@@ -6,8 +9,8 @@ const state = {
       confidence: 0.78,
       timestamp: "2026-07-01T08:42:00Z",
       location: "Gdansk, PL",
-      x: 58,
-      y: 37,
+      lon: 18.65,
+      lat: 54.35,
       severity: "high",
       event_type: "TRANSPORT",
       text: "Port access delays reported by two public sources.",
@@ -20,8 +23,8 @@ const state = {
       confidence: 0.52,
       timestamp: "2026-07-01T09:10:00Z",
       location: "Klaipeda, LT",
-      x: 63,
-      y: 33,
+      lon: 21.14,
+      lat: 55.7,
       severity: "medium",
       event_type: "LOGISTICS",
       text: "Authorized channel reports rerouted truck queues.",
@@ -34,8 +37,8 @@ const state = {
       confidence: 0.44,
       timestamp: "2026-07-01T09:18:00Z",
       location: "Riga, LV",
-      x: 66,
-      y: 30,
+      lon: 24.1,
+      lat: 56.95,
       severity: "low",
       event_type: "NORMAL_OPS",
       text: "Community post mentions normal ferry operations.",
@@ -49,10 +52,9 @@ const state = {
     { id: "m-102", name: "Airport Disruption Sweep", stage: "reporting", gate: "citations", blocked: false },
   ],
   sources: [
-    { name: "GDELT", lag: "90s", errorRate: "0.01", quota: "ok", last: "09:19Z", state: "ok" },
-    { name: "Reddit", lag: "18m", errorRate: "0.08", quota: "tight", last: "09:02Z", state: "degraded" },
-    { name: "Telegram", lag: "4s", errorRate: "0.00", quota: "ok", last: "09:20Z", state: "ok" },
-    { name: "X", lag: "n/a", errorRate: "1.00", quota: "blocked", last: "none", state: "error" },
+    { name: "USGS earthquakes", use: "Reads a saved file, or the live feed with --live --confirm-live.", quota: "none needed", last: "12 October 2026, the saved day above", state: "ok" },
+    { name: "GDELT news", use: "Reads sample files by default. A live read needs a person to approve it.", quota: "small batches only", last: "sample files", state: "ok" },
+    { name: "Reddit, Telegram and X", use: "Switched off. The code is a placeholder with no access.", quota: "none", last: "never", state: "off" },
   ],
   claims: [
     {
@@ -85,12 +87,10 @@ function render() {
   hydrateFilters();
   const events = filteredEvents();
   el("eventCount").textContent = String(events.length);
-  el("clusterCount").textContent = "2";
   el("confidenceAvg").textContent = `${Math.round(avg(events.map((event) => event.confidence)) * 100)}%`;
   el("graphSummary").textContent = `${state.claims.length} claims`;
   el("marketSummary").textContent = `${state.agents.length} bids`;
   el("contradictionCount").textContent = `${state.claims.filter((claim) => claim.contradicts.length).length} open`;
-  el("clock").textContent = new Date().toISOString().slice(11, 16) + " UTC";
   renderMap(events);
   renderMissions();
   renderSources();
@@ -99,8 +99,14 @@ function render() {
   renderContradictions();
   renderReport();
   renderTimeline(events);
-  el("emptyState").classList.toggle("hidden", events.length > 0);
-  selectEvent(events[0] || state.events[0]);
+  const firstMatch = events[0];
+  el("emptyState").classList.toggle("hidden", Boolean(firstMatch));
+  if (firstMatch) {
+    selectEvent(firstMatch);
+  } else {
+    el("selectedType").textContent = "None";
+    el("inspector").replaceChildren();
+  }
 }
 
 function renderMap(events) {
@@ -109,9 +115,10 @@ function renderMap(events) {
   events.forEach((event) => {
     const dot = document.createElement("button");
     dot.className = `event-dot ${event.severity}`;
-    dot.style.left = `${event.x}%`;
-    dot.style.top = `${event.y}%`;
-    dot.title = `${event.source} ${Math.round(event.confidence * 100)}% ${event.location}`;
+    dot.type = "button";
+    dot.style.left = `${((event.lon - SAMPLE_BOUNDS.west) / (SAMPLE_BOUNDS.east - SAMPLE_BOUNDS.west)) * 100}%`;
+    dot.style.top = `${((SAMPLE_BOUNDS.north - event.lat) / (SAMPLE_BOUNDS.north - SAMPLE_BOUNDS.south)) * 100}%`;
+    dot.textContent = event.location.split(",")[0];
     dot.addEventListener("click", () => selectEvent(event));
     map.appendChild(dot);
   });
@@ -121,12 +128,9 @@ function renderMissions() {
   el("missionBoard").innerHTML = state.missions
     .map(
       (mission) => `
-        <div class="row-card">
-          <div>
-            <div class="row-title">${mission.name}</div>
-            <div class="row-meta">${mission.stage} | gate: ${mission.gate}</div>
-          </div>
-          <span class="tag">${mission.blocked ? "blocked" : "open"}</span>
+        <div class="row">
+          <strong>${mission.name}</strong>
+          <span>${mission.blocked ? "Blocked" : "Open"} in ${mission.stage}, waiting on ${mission.gate}</span>
         </div>
       `,
     )
@@ -137,10 +141,10 @@ function renderSources() {
   el("sourceHealth").innerHTML = state.sources
     .map(
       (source) => `
-        <div class="health-row ${source.state}">
-          <div class="row-title">${source.name}</div>
-          <div class="health-meta">lag ${source.lag} | err ${source.errorRate}</div>
-          <div class="health-meta">quota ${source.quota} | last ${source.last}</div>
+        <div class="source ${source.state}">
+          <strong>${source.name}</strong>
+          <span>${source.use}</span>
+          <span>Last read: ${source.last}. Quota: ${source.quota}.</span>
         </div>
       `,
     )
@@ -149,25 +153,21 @@ function renderSources() {
 
 function renderGraph() {
   const graph = el("memoryGraph");
-  const nodes = [
-    { id: "evt-001", label: "Gdansk delay", type: "event", x: 12, y: 26 },
-    { id: "evt-002", label: "Truck queues", type: "event", x: 40, y: 48 },
-    { id: "claim-1", label: "Delay increase", type: "claim", x: 62, y: 25 },
-    { id: "claim-2", label: "Normal ops", type: "contradiction", x: 72, y: 62 },
-  ];
-  graph.innerHTML = nodes
-    .map(
-      (node) => `
-        <button class="graph-node ${node.type}" style="left:${node.x}%;top:${node.y}%;" data-node="${node.id}">
-          ${node.label}
-        </button>
-      `,
-    )
-    .join("");
+  const place = (items, x) => items.map((item, i) => [item.id, { x, y: ((i + 0.5) / items.length) * 100 }]);
+  const at = Object.fromEntries([...place(state.events, 14), ...place(state.claims, 86)]);
+  const edges = state.claims.flatMap((claim) =>
+    ["supports", "contradicts"].flatMap((kind) =>
+      claim[kind].map((id) => `<line class="${kind}" x1="${at[id].x}" y1="${at[id].y}" x2="${at[claim.id].x}" y2="${at[claim.id].y}" />`),
+    ),
+  );
+  const nodes = [...state.events, ...state.claims].map(
+    (item) => `<button type="button" class="graph-node" style="left:${at[item.id].x}%;top:${at[item.id].y}%" data-node="${item.id}">${item.id}</button>`,
+  );
+  graph.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${edges.join("")}</svg>${nodes.join("")}`;
   graph.querySelectorAll(".graph-node").forEach((node) => {
     node.addEventListener("click", () => {
-      const claim = state.claims.find((item) => item.id === node.dataset.node);
-      if (claim) selectClaim(claim);
+      selectEvent(state.events.find((item) => item.id === node.dataset.node));
+      selectClaim(state.claims.find((item) => item.id === node.dataset.node));
     });
   });
 }
@@ -176,13 +176,9 @@ function renderAgents() {
   el("agentMarket").innerHTML = state.agents
     .map(
       (agent) => `
-        <button class="agent-row" type="button" data-agent="${agent.id}">
-          <div>
-            <div class="row-title">${agent.id}</div>
-            <div class="agent-meta">${agent.bid} | ${agent.outcome}</div>
-          </div>
-          <span class="tag">${agent.credits} cr</span>
-          <span class="tag">rep ${agent.rep}</span>
+        <button class="row" type="button" data-agent="${agent.id}">
+          <strong>${agent.id}</strong>
+          <span>Bid to ${agent.bid}, ${agent.credits} credits, reputation ${agent.rep}</span>
         </button>
       `,
     )
@@ -197,21 +193,16 @@ function renderContradictions() {
     .filter((claim) => claim.contradicts.length)
     .map(
       (claim) => `
-        <div class="claim-card clickable" role="button" tabindex="0" data-claim="${claim.id}">
-          <div class="row-title">${claim.text}</div>
-          <div class="evidence-line">supports ${evidenceLinks(claim.supports)} | contradicts ${evidenceLinks(claim.contradicts)}</div>
-          <div class="evidence-line">confidence ${Math.round(claim.confidence * 100)}%</div>
+        <div class="row">
+          <button class="claim" type="button" data-claim="${claim.id}">${claim.text}</button>
+          <span class="supports">Backed by ${evidenceLinks(claim.supports)}</span>
+          <span class="contradicts">Disputed by ${evidenceLinks(claim.contradicts)}</span>
         </div>
       `,
     )
     .join("");
   el("contradictionQueue").querySelectorAll("[data-claim]").forEach((card) => {
     card.addEventListener("click", () => selectClaim(state.claims.find((claim) => claim.id === card.dataset.claim)));
-    card.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        selectClaim(state.claims.find((claim) => claim.id === card.dataset.claim));
-      }
-    });
   });
 }
 
@@ -219,12 +210,7 @@ function renderReport() {
   el("reportBuilder").innerHTML = state.claims
     .map(
       (claim) => `
-        <div class="claim-card">
-          <div class="row-title">${claim.text}</div>
-          <div class="evidence-line">confidence ${Math.round(claim.confidence * 100)}%</div>
-          <div class="evidence-line">supporting: ${evidenceLinks(claim.supports)}</div>
-          <div class="evidence-line">contradicting: ${evidenceLinks(claim.contradicts)}</div>
-        </div>
+        <p>${claim.text} Confidence ${Math.round(claim.confidence * 100)}%, from ${evidenceLinks(claim.supports)}.</p>
       `,
     )
     .join("");
@@ -241,10 +227,9 @@ function renderTimeline(events) {
     .map(
       (event) => `
         <button class="timeline-event" type="button" data-event="${event.id}">
-          <strong>${event.timestamp.slice(11, 16)} ${event.source}</strong>
+          <time>${event.timestamp.slice(11, 16)}</time>
           <span>${event.text}</span>
-          <span>${event.location} | ${event.event_type} | conf ${Math.round(event.confidence * 100)}% | sources ${event.sourceCount}</span>
-          <span>prov ${event.provenance.join(" | ")}</span>
+          <span>${event.location}, ${Math.round(event.confidence * 100)}%</span>
         </button>
       `,
     )
@@ -263,7 +248,7 @@ function selectEvent(event) {
     field("Confidence", `${Math.round(event.confidence * 100)}%`),
     field("Timestamp", event.timestamp),
     field("Location", event.location),
-    field("Source Count", String(event.sourceCount)),
+    field("Source count", String(event.sourceCount)),
     field("Provenance", event.provenance.join(" | ")),
     field("Text", event.text),
   ].join("");
@@ -299,7 +284,7 @@ function evidenceLinks(ids) {
 }
 
 function field(label, value) {
-  return `<div class="field"><label>${label}</label><span>${value}</span></div>`;
+  return `<div class="field"><span>${label}</span><b>${value}</b></div>`;
 }
 
 function avg(values) {
@@ -310,17 +295,10 @@ el("globalSearch").addEventListener("input", (event) => {
   render();
 });
 
-["sourceFilter", "timeFilter", "confidenceFilter", "eventTypeFilter"].forEach((id) => {
+["sourceFilter", "confidenceFilter", "eventTypeFilter"].forEach((id) => {
   el(id).addEventListener("input", () => {
     el("confidenceFilterValue").textContent = `${el("confidenceFilter").value}%`;
     render();
-  });
-});
-
-document.querySelectorAll(".rail-item").forEach((button) => {
-  button.addEventListener("click", () => {
-    document.querySelectorAll(".rail-item").forEach((item) => item.classList.remove("active"));
-    button.classList.add("active");
   });
 });
 
@@ -328,9 +306,8 @@ el("draftReport").addEventListener("click", () => {
   selectClaim(state.claims[0]);
 });
 
-window.addEventListener("error", (event) => {
+window.addEventListener("error", () => {
   el("errorState").classList.remove("hidden");
-  el("errorState").textContent = event.message;
 });
 
 setTimeout(render, 180);
@@ -361,14 +338,11 @@ function filteredEvents() {
   const source = el("sourceFilter").value;
   const type = el("eventTypeFilter").value;
   const minConfidence = Number(el("confidenceFilter").value) / 100;
-  const hours = Number(el("timeFilter").value || 0);
-  const cutoff = hours ? Date.now() - hours * 60 * 60 * 1000 : 0;
   return state.events.filter((event) => {
     if (query && !JSON.stringify(event).toLowerCase().includes(query)) return false;
     if (source && event.source !== source) return false;
     if (type && event.event_type !== type) return false;
     if (event.confidence < minConfidence) return false;
-    if (cutoff && new Date(event.timestamp).getTime() < cutoff) return false;
     return true;
   });
 }

@@ -19,6 +19,62 @@ from osint_forge.ontology.model import OntologyError, OntologyLink, OntologyObje
 from osint_forge.provenance import stable_hash, stable_json, utc_now
 
 
+def translate_placeholders(statement: str, placeholder: str) -> str:
+    """Replace SQL ``?`` parameter placeholders outside literals, identifiers, and comments."""
+    if placeholder == "?":
+        return statement
+    out: list[str] = []
+    i = 0
+    n = len(statement)
+    while i < n:
+        ch = statement[i]
+        if ch == "'":
+            start = i
+            i += 1
+            while i < n:
+                if statement[i] == "'":
+                    if i + 1 < n and statement[i + 1] == "'":
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            out.append(statement[start:i])
+        elif ch == '"':
+            start = i
+            i += 1
+            while i < n:
+                if statement[i] == '"':
+                    if i + 1 < n and statement[i + 1] == '"':
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+            out.append(statement[start:i])
+        elif ch == "-" and i + 1 < n and statement[i + 1] == "-":
+            end = statement.find("\n", i + 2)
+            if end == -1:
+                out.append(statement[i:])
+                break
+            out.append(statement[i : end + 1])
+            i = end + 1
+        elif ch == "/" and i + 1 < n and statement[i + 1] == "*":
+            end = statement.find("*/", i + 2)
+            if end == -1:
+                out.append(statement[i:])
+                break
+            out.append(statement[i : end + 2])
+            i = end + 2
+        elif ch == "?":
+            out.append(placeholder)
+            i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
 class OntologyStore:
     """Backend-neutral ontology operations. Use ``SQLiteOntologyStore`` or ``PostgresOntologyStore``."""
 
@@ -36,7 +92,7 @@ class OntologyStore:
         return json.loads(value) if isinstance(value, (str, bytes)) else value
 
     def _sql(self, statement: str) -> str:
-        return statement if self.placeholder == "?" else statement.replace("?", self.placeholder)
+        return translate_placeholders(statement, self.placeholder)
 
     def _execute(self, statement: str, params: Iterable[Any] = ()) -> Any:
         cursor = self.conn.cursor()

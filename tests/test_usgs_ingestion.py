@@ -218,9 +218,16 @@ class UsgsPersistedApiTests(unittest.TestCase):
                     response.update(status=status, headers=dict(headers))
                 # Freeze only the projection clock so saved fixture events never age out.
                 with mock.patch("osint_forge.api.app.events_feed", side_effect=lambda s, q: events_feed(s, q, now=NOW)):
-                    body = json.loads(b"".join(app({"PATH_INFO": "/api/events", "REQUEST_METHOD": "GET"}, start)))
+                    body = json.loads(
+                        b"".join(
+                            app(
+                                {"PATH_INFO": "/api/events", "REQUEST_METHOD": "GET", "HTTP_ORIGIN": "http://127.0.0.1:8080"},
+                                start,
+                            )
+                        )
+                    )
                 self.assertEqual(response["status"], "200 OK")
-                self.assertEqual(response["headers"]["Access-Control-Allow-Origin"], "*")
+                self.assertEqual(response["headers"]["Access-Control-Allow-Origin"], "http://127.0.0.1:8080")
                 schema = load_fixture()["schema"]
                 errors = type_errors(body, schema["envelope"], "envelope")
                 for key, kind in (("canonicalEvents", "canonicalEvent"), ("events", "legacyEvent")):

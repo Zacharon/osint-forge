@@ -3,155 +3,121 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OSINT Forge Live Ops</title>
+    <title>OSINT Forge: public events with the source attached</title>
+    <meta name="description" content="OSINT Forge turns public feeds into records you can check: where each one came from, when it was read, and how sure it is." />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <div class="app-shell" data-state="loading">
-      <header class="top-bar">
-        <div class="brand-block">
-          <strong>OSINT Forge</strong>
-          <span id="missionLabel">Mission: Baltic Port Watch</span>
+    <header class="lead">
+      <div class="lead-copy">
+        <p class="wordmark">OSINT Forge</p>
+        <h1>Every event keeps its source.</h1>
+        <p class="lead-text">
+          Forge turns public feeds into records you can check. This is one real day from the
+          US Geological Survey: <b id="dayCount">55</b> earthquakes, saved on 12 October 2026. Pick one and read its record.
+        </p>
+      </div>
+
+      <div class="plate" id="plate">
+        <figure class="world">
+          <svg id="worldMap" role="group" aria-label="World map of the saved earthquakes"></svg>
+          <figcaption>
+            <span><i class="key reviewed"></i>Checked by a USGS analyst</span>
+            <span><i class="key automatic"></i>Automatic, not checked yet</span>
+            <span>Bigger ring, stronger quake</span>
+          </figcaption>
+        </figure>
+        <svg id="leader" class="leader" aria-hidden="true"><path></path></svg>
+        <article class="record" id="record" aria-live="polite">
+          <noscript>Turn on JavaScript to read the records.</noscript>
+        </article>
+      </div>
+    </header>
+
+    <main class="app-shell" data-state="loading">
+      <div class="sample-intro">
+        <h2>How a case is laid out</h2>
+        <p>
+          This case is made up. The events, claims, missions and agents below show how the parts
+          fit together. None of it happened.
+        </p>
+      </div>
+
+      <div class="state-row">
+        <p id="loadingState" class="state-note">Loading the sample case</p>
+        <p id="emptyState" class="state-note hidden">No sample events match. Clear the search or lower the confidence.</p>
+        <p id="errorState" class="state-note danger hidden">The dashboard encountered an error. Reload to try again.</p>
+      </div>
+
+      <section class="filter-row" aria-label="Sample filters">
+        <label>Search <input id="globalSearch" type="search" placeholder="Gdansk, ferry, evt-002" /></label>
+        <label>Source <select id="sourceFilter"><option value="">All</option></select></label>
+        <label>Event type <select id="eventTypeFilter"><option value="">All</option></select></label>
+        <label>Confidence at least <span id="confidenceFilterValue">0%</span>
+          <input id="confidenceFilter" type="range" min="0" max="100" value="0" /></label>
+      </section>
+
+      <section class="case">
+        <div class="case-map">
+          <div class="head">
+            <h3>Global Event Map</h3>
+            <p><b id="eventCount">0</b> events, average confidence <b id="confidenceAvg">0%</b></p>
+          </div>
+          <div class="sample-map">
+            <svg id="sampleCoast" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div id="eventMap" class="event-map" aria-label="Sample event map"></div>
+          </div>
+          <h3>Timeline</h3>
+          <div id="timeline" class="timeline"></div>
         </div>
-        <label class="search-box">
-          <span>Search</span>
-          <input id="globalSearch" type="search" placeholder="entity, claim, URL, source" />
-        </label>
-        <div class="status-strip">
-          <span class="severity high">High 2</span>
-          <span class="severity medium">Med 5</span>
-          <span class="severity low">Low 18</span>
-          <span id="sourceStatus" class="source-status degraded">Sources degraded</span>
-        </div>
-      </header>
-
-      <nav class="left-rail" aria-label="Primary">
-        <button class="rail-item active" data-view="map" title="Map">Map</button>
-        <button class="rail-item" data-view="missions" title="Missions">Msn</button>
-        <button class="rail-item" data-view="graph" title="Graph">Grf</button>
-        <button class="rail-item" data-view="sources" title="Sources">Src</button>
-        <button class="rail-item" data-view="agents" title="Agents">Agt</button>
-        <button class="rail-item" data-view="reports" title="Reports">Rpt</button>
-        <button class="rail-item" data-view="admin" title="Admin">Adm</button>
-      </nav>
-
-      <main class="main-canvas">
-        <section class="state-row">
-          <div id="loadingState" class="state-pill">Loading mission feed</div>
-          <div id="emptyState" class="state-pill hidden">No matching events</div>
-          <div id="degradedState" class="state-pill warning">Reddit lag elevated</div>
-          <div id="errorState" class="state-pill danger hidden">Adapter error</div>
-        </section>
-        <section class="filter-row" aria-label="Map filters">
-          <label>
-            Source
-            <select id="sourceFilter">
-              <option value="">All</option>
-            </select>
-          </label>
-          <label>
-            Time
-            <select id="timeFilter">
-              <option value="">All</option>
-              <option value="1">1h</option>
-              <option value="6">6h</option>
-              <option value="24">24h</option>
-            </select>
-          </label>
-          <label>
-            Confidence
-            <input id="confidenceFilter" type="range" min="0" max="100" value="0" />
-            <span id="confidenceFilterValue">0%</span>
-          </label>
-          <label>
-            Event Type
-            <select id="eventTypeFilter">
-              <option value="">All</option>
-            </select>
-          </label>
-        </section>
-
-        <section class="workspace-grid">
-          <div class="panel map-panel">
-            <div class="panel-head">
-              <h1>Global Event Map</h1>
-              <div class="metric-row">
-                <span>Events <b id="eventCount">0</b></span>
-                <span>Clusters <b id="clusterCount">0</b></span>
-                <span>Confidence <b id="confidenceAvg">0%</b></span>
-              </div>
-            </div>
-            <div id="eventMap" class="event-map" aria-label="Global event map"></div>
-          </div>
-
-          <div class="panel mission-panel">
-            <div class="panel-head">
-              <h2>Mission Board</h2>
-              <span class="clock" id="clock">00:00 UTC</span>
-            </div>
-            <div id="missionBoard" class="mission-board"></div>
-          </div>
-
-          <div class="panel sources-panel">
-            <div class="panel-head">
-              <h2>Source Health</h2>
-              <span id="quotaSummary">Quota nominal</span>
-            </div>
-            <div id="sourceHealth" class="source-health"></div>
-          </div>
-
-          <div class="panel graph-panel">
-            <div class="panel-head">
-              <h2>Memory Graph Explorer</h2>
-              <span id="graphSummary">0 claims</span>
-            </div>
-            <div id="memoryGraph" class="memory-graph"></div>
-          </div>
-
-          <div class="panel agent-panel">
-            <div class="panel-head">
-              <h2>Agent Capital Market</h2>
-              <span id="marketSummary">0 bids</span>
-            </div>
-            <div id="agentMarket" class="agent-market"></div>
-          </div>
-
-          <div class="panel contradiction-panel">
-            <div class="panel-head">
-              <h2>Contradiction Queue</h2>
-              <span id="contradictionCount">0 open</span>
-            </div>
-            <div id="contradictionQueue" class="contradiction-queue"></div>
-          </div>
-
-          <div class="panel report-panel">
-            <div class="panel-head">
-              <h2>Report Builder</h2>
-              <button id="draftReport" class="command-button" type="button">Draft</button>
-            </div>
-            <div id="reportBuilder" class="report-builder"></div>
-          </div>
-        </section>
-      </main>
-
-      <aside class="right-inspector">
-        <div class="panel inspector-panel">
-          <div class="panel-head">
-            <h2>Inspector</h2>
-            <span id="selectedType">event</span>
-          </div>
+        <aside class="case-inspector">
+          <div class="head"><h3>Inspector</h3><p id="selectedType">event</p></div>
           <div id="inspector"></div>
-        </div>
-      </aside>
+        </aside>
+      </section>
 
-      <footer class="bottom-timeline">
-        <div class="timeline-head">
-          <strong>Timeline</strong>
-          <span id="timelineWindow">Last 6h</span>
+      <section class="pair">
+        <div>
+          <div class="head"><h3>Contradiction Queue</h3><p id="contradictionCount">0 open</p></div>
+          <div id="contradictionQueue"></div>
         </div>
-        <div id="timeline" class="timeline"></div>
-      </footer>
-    </div>
+        <div>
+          <div class="head"><h3>Memory Graph Explorer</h3><p id="graphSummary">0 claims</p></div>
+          <div id="memoryGraph" class="memory-graph"></div>
+        </div>
+      </section>
+
+      <section class="trio">
+        <div>
+          <div class="head"><h3>Mission Board</h3></div>
+          <div id="missionBoard"></div>
+        </div>
+        <div>
+          <div class="head"><h3>Agent Capital Market</h3><p id="marketSummary">0 bids</p></div>
+          <div id="agentMarket"></div>
+        </div>
+        <div>
+          <div class="head"><h3>Report Builder</h3><button id="draftReport" type="button">Open first claim</button></div>
+          <div id="reportBuilder"></div>
+        </div>
+      </section>
+
+      <section class="sources">
+        <div class="sample-intro">
+          <h2>Source Health</h2>
+          <p id="degradedState">This part is real: what this version can read, and what is switched off.</p>
+        </div>
+        <div id="sourceHealth" class="source-health"></div>
+      </section>
+    </main>
+
+    <footer>
+      Quakes: US Geological Survey, public domain, replayed from a saved file and not live.
+      Coastlines: Natural Earth, public domain, simplified.
+    </footer>
     <script src="app.js"></script>
+    <script src="coastlines.js"></script>
+    <script src="usgs-day.js"></script>
+    <script src="lead.js"></script>
   </body>
 </html>

@@ -1,4 +1,12 @@
-# OSINT Forge v3.1+
+# OSINT Forge
+
+OSINT Forge turns public feeds into records you can check: where each one came from, when it was read, and how sure it is.
+
+![A world map of 55 earthquakes with a line from the strongest one, near Tonga, to its source record](docs/images/dashboard.png)
+
+This is one real day from the US Geological Survey, saved on 12 October 2026 and replayed through Forge. To try it, open [`osint_forge/dashboard/index.html`](osint_forge/dashboard/index.html) in a browser. It needs no server and no network.
+
+Behind the page is a Python package that runs research missions with a person in charge: saved mission state in SQLite, human review, personal-data screening, locked schemas and dry runs by default.
 
 <!-- public-floorplan:start -->
 ## Explore the architecture
@@ -7,8 +15,6 @@
 
 A map of this repository’s public source at `239c9570`. Public-source map; retained file set from the reviewed local map, refreshed against the public revision.
 <!-- public-floorplan:end -->
-
-OSINT Forge is a governed, async, privacy-hardened OSINT mission skeleton. This consolidation turns the scattered v3.1 fragments into a single runnable package with SQLite-backed mission state, tamper-resistant human review, canonicalized PII scanning, locked schemas, SAT preconditions, and dry-run execution.
 
 ## Current Status
 
