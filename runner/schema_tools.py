@@ -16,7 +16,7 @@ def load_schema(schema_root: Path, name: str) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def validate(schema: dict[str, Any], payload: Any, *, path: str = "$") -> None:
+def validate(schema: dict[str, Any], payload: Any, *, path: str = "$") -> None:  # noqa: C901 - over the limit before the limit existed
     expected_type = schema.get("type")
     if expected_type == "object":
         if not isinstance(payload, dict):

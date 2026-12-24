@@ -90,8 +90,8 @@ class GDELTDocFetcher:
                 "maxrecords": self.max_records,
             }
         )
-        request = urllib.request.Request(f"{self.endpoint}?{params}", headers={"User-Agent": "OSINT-Forge/3.2"})
-        with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+        request = urllib.request.Request(f"{self.endpoint}?{params}", headers={"User-Agent": "OSINT-Forge/3.2"})  # noqa: S310 - endpoint is a fixed https URL
+        with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:  # noqa: S310 - endpoint is a fixed https URL
             data = json.loads(response.read().decode("utf-8"))
         articles = data.get("articles", [])
         if not isinstance(articles, list):

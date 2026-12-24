@@ -197,9 +197,11 @@ class SourceDiscoveryEngine:
         return SourceGraphSnapshot(hub=hub, captured_at=captured_at or date.today().isoformat(), links=links, proposals=proposals)
 
     def discover_from_url(self, hub: DirectoryHub, *, timeout_seconds: float = 10.0) -> SourceGraphSnapshot:
-        request = urllib.request.Request(hub.url, headers={"User-Agent": "OSINT-Forge-SourceDiscovery/1.0"})
+        if urllib.parse.urlsplit(hub.url).scheme not in {"http", "https"}:
+            raise SourceDiscoveryError(f"source discovery hub must be an http(s) URL: {hub.url}")
+        request = urllib.request.Request(hub.url, headers={"User-Agent": "OSINT-Forge-SourceDiscovery/1.0"})  # noqa: S310 - scheme checked above
         try:
-            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310 - scheme checked above
                 charset = response.headers.get_content_charset() or "utf-8"
                 html = response.read().decode(charset, errors="replace")
         except Exception as exc:  # pragma: no cover - exercised by integration runs.
@@ -264,7 +266,8 @@ class _DirectoryLinkParser(HTMLParser):
             self._anchor_parts = []
 
     def _append_anchor(self) -> None:
-        assert self._anchor_href is not None
+        if self._anchor_href is None:
+            return
         url = urllib.parse.urljoin(self.hub.url, self._anchor_href)
         url = _unwrap_directory_redirect(url, self.hub)
         parsed = urllib.parse.urlparse(url)

@@ -13,7 +13,7 @@ is ``False`` is left out. Raw payloads and provenance metadata never appear.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -57,12 +57,12 @@ def _parse_time(value: Any) -> datetime | None:
         parsed = datetime.fromisoformat(text if "T" in text or len(text) > 10 else text + "T00:00:00+00:00")
     except ValueError:
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _iso(value: Any) -> str | None:
     parsed = _parse_time(value)
-    return parsed.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z") if parsed else None
+    return parsed.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z") if parsed else None
 
 
 def _ms(value: Any) -> int | None:
@@ -251,7 +251,7 @@ def events_feed(store: OntologyStore, query: dict[str, str] | None = None, *, no
     Events need a ``valid_from`` inside the requested window; undated events are not projected.
     """
     hours, filters, warnings = parse_feed_params(query or {})
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     cutoff = now - timedelta(hours=hours)
     objects = store.list_objects(object_type="event", limit=FEED_LIMIT)
     canonical = [

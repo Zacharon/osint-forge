@@ -178,7 +178,7 @@ def step_assess(graph: CaseGraph, question: dict[str, Any], resolved: dict[str, 
             if holder and aid:
                 sid = graph.accepted[aid]["citation"]["source_id"]
                 edges.append({"type": "controls", "from": account, "to": holder, "assertions": [aid], "sources": [sid], "independent_sources": 1, "conflicts": [], "confidence": round(graph.source_reliability(sid), 3)})
-        for left, right in zip(path, path[1:]):
+        for left, right in zip(path, path[1:], strict=False):
             aids = list(graph.out_edges[left][right])
             holder_l, holder_r = graph.holders.get(left), graph.holders.get(right)
             if holder_l and holder_r:

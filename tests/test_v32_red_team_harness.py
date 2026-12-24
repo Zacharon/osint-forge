@@ -9,7 +9,6 @@ from typing import Any
 
 from osint_forge.analytics.source_ancestry import analyze_source_ancestry
 from osint_forge.governance.sat_preconditions import ReportPreconditionError
-from osint_forge.governance.schema_validator import FieldSpec, HandoffSchema
 from osint_forge.orchestrator.mission_supervisor import MissionStatus, MissionSupervisor
 from osint_forge.orchestrator.tool_registry import GovernedToolError, ToolSpec
 from osint_forge.review.human_review import ReviewRequest

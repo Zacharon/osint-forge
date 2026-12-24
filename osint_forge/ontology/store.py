@@ -13,13 +13,14 @@ import sqlite3
 from collections import deque
 from importlib import resources
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
+from collections.abc import Iterable
 
 from osint_forge.ontology.model import OntologyError, OntologyLink, OntologyObject
 from osint_forge.provenance import stable_hash, stable_json, utc_now
 
 
-def translate_placeholders(statement: str, placeholder: str) -> str:
+def translate_placeholders(statement: str, placeholder: str) -> str:  # noqa: C901 - over the limit before the limit existed
     """Replace SQL ``?`` parameter placeholders outside literals, identifiers, and comments."""
     if placeholder == "?":
         return statement
@@ -197,7 +198,7 @@ class OntologyStore:
         limit = max(1, min(int(limit), 1000))
         rows = self._execute(
             f"""SELECT id, type, label, properties, provenance, lat, lon, valid_from, valid_to
-                FROM ontology_objects {where} ORDER BY id LIMIT {limit}""",
+                FROM ontology_objects {where} ORDER BY id LIMIT {limit}""",  # noqa: S608 - fixed column text and ? placeholders; limit is an int
             params,
         ).fetchall()
         return [self._object_from_row(row) for row in rows]
@@ -266,13 +267,13 @@ class OntologyStore:
             params.extend(types)
         rows = self._execute(
             f"""SELECT id, type, from_id, to_id, evidence_ids, confidence, rationale, valid_from, valid_to, provenance, created_at
-                FROM ontology_links WHERE {clauses} ORDER BY created_at, id""",
+                FROM ontology_links WHERE {clauses} ORDER BY created_at, id""",  # noqa: S608 - fixed column text and ? placeholders; limit is an int
             params,
         ).fetchall()
         keys = ["id", "type", "from_id", "to_id", "evidence_ids", "confidence", "rationale", "valid_from", "valid_to", "provenance", "created_at"]
         result = []
         for row in rows:
-            item = dict(zip(keys, row))
+            item = dict(zip(keys, row, strict=True))
             item["evidence_ids"] = self._json_value(item["evidence_ids"])
             item["provenance"] = self._json_value(item["provenance"])
             result.append(item)
@@ -302,8 +303,8 @@ class OntologyStore:
 
     def audit_log(self, subject_id: str | None = None) -> list[dict[str, Any]]:
         where, params = ("WHERE subject_id = ?", [subject_id]) if subject_id else ("", [])
-        rows = self._execute(f"SELECT seq, action, subject_id, content_hash, actor, recorded_at FROM ontology_audit {where} ORDER BY seq", params).fetchall()
-        return [dict(zip(["seq", "action", "subject_id", "content_hash", "actor", "recorded_at"], r)) for r in rows]
+        rows = self._execute(f"SELECT seq, action, subject_id, content_hash, actor, recorded_at FROM ontology_audit {where} ORDER BY seq", params).fetchall()  # noqa: S608 - fixed column text and ? placeholders; limit is an int
+        return [dict(zip(["seq", "action", "subject_id", "content_hash", "actor", "recorded_at"], r, strict=True)) for r in rows]
 
     # -- helpers -------------------------------------------------------
     def _object_exists(self, object_id: str) -> bool:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from typing import Any
 
 from osint_forge.orchestrator.mission_store import MissionStore
@@ -78,7 +78,7 @@ def sanitize_dashboard_event(event: dict[str, Any]) -> dict[str, Any]:
 def _cutoff(time_window_hours: float | None) -> datetime | None:
     if time_window_hours is None:
         return None
-    return datetime.now(timezone.utc) - timedelta(hours=float(time_window_hours))
+    return datetime.now(UTC) - timedelta(hours=float(time_window_hours))
 
 
 def _is_after_cutoff(event: dict[str, Any], cutoff: datetime) -> bool:
@@ -90,5 +90,5 @@ def _is_after_cutoff(event: dict[str, Any], cutoff: datetime) -> bool:
     except ValueError:
         return False
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
     return parsed >= cutoff

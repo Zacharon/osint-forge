@@ -7,9 +7,10 @@ import json
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Literal
+from typing import Any, Literal
+from collections.abc import Awaitable, Callable
 
 from osint_forge.provenance import ProvenanceRef, stable_hash, stable_json, utc_now
 
@@ -541,15 +542,15 @@ def _parse_datetime(value: str | None) -> str | None:
     text = str(value).strip()
     for fmt in ("%Y%m%d%H%M%S", "%Y%m%dT%H%M%SZ", "%Y-%m-%dT%H:%M:%SZ"):
         try:
-            dt = datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
+            dt = datetime.strptime(text, fmt).replace(tzinfo=UTC)
             return dt.replace(microsecond=0).isoformat().replace("+00:00", "Z")
         except ValueError:
             pass
     try:
         dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+            dt = dt.replace(tzinfo=UTC)
+        return dt.astimezone(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     except ValueError:
         return None
 
@@ -558,7 +559,7 @@ def _unix_datetime(value: Any) -> str | None:
     if value in {None, ""}:
         return None
     try:
-        return datetime.fromtimestamp(float(value), tz=timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        return datetime.fromtimestamp(float(value), tz=UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     except (TypeError, ValueError, OSError):
         return None
 
@@ -568,7 +569,7 @@ def _seconds_since(value: str) -> float | None:
     if not parsed:
         return None
     dt = datetime.fromisoformat(parsed.replace("Z", "+00:00"))
-    return max(0.0, (datetime.now(timezone.utc) - dt).total_seconds())
+    return max(0.0, (datetime.now(UTC) - dt).total_seconds())
 
 
 def _geo_from_record(record: dict[str, Any]) -> dict[str, Any] | None:

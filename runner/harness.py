@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,7 @@ class RunnerError(ValueError):
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def slugify(value: str) -> str:
@@ -380,7 +380,7 @@ class GovernedSkillRunner:
         return skill_file.stem
 
     def _run_id_stamp(self) -> str:
-        return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 
     def _build_run_id(self, skill_name: str, suffix: int = 0) -> str:
         suffix_text = "" if suffix == 0 else f"-{suffix + 1}"

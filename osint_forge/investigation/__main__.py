@@ -93,7 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # noqa: C901 - over the limit before the limit existed
     args = build_parser().parse_args(argv)
     if args.command == "tools":
         print(json.dumps(TOOL_SPECS, indent=2))

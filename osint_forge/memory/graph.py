@@ -226,7 +226,8 @@ class DistributedMemoryGraph:
         self.proposals: dict[str, MemoryProposal] = {}
 
     def submit_proposal(self, proposal: MemoryProposal) -> str:
-        assert proposal.id is not None
+        if proposal.id is None:
+            raise MemoryGraphError("memory proposal has no id")
         if proposal.id in self.proposals:
             raise MemoryGraphError(f"memory proposal already exists: {proposal.id}")
         self.proposals[proposal.id] = proposal

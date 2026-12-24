@@ -53,7 +53,7 @@ def reference_accuracy(case: dict[str, Any]) -> dict[str, Any]:
 def synthetic_case(organizations: int, transfers_per_org: int = 3, seed: int = 7) -> dict[str, Any]:
     """Deterministic fictional graph. Names are lower-case codes, never person-like."""
 
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311 - repeatable test data, not a secret
     sources, entities, assertions = [], [], []
     for i in range(organizations):
         code = f"{i:05d}"
@@ -100,7 +100,7 @@ def run_benchmark(sizes: list[int], queries: int = 100, work_dir: str | Path | N
                 svc.ingest_case(human, case)
                 graph = svc._graph(case["case_id"])
                 ingest_seconds = time.perf_counter() - started
-                rng = random.Random(seed)
+                rng = random.Random(seed)  # noqa: S311 - repeatable test data, not a secret
                 path_ms, answer_ms, retrieval_ms, statuses = [], [], [], {}
                 by_status: dict[str, list[float]] = {}
                 for _ in range(queries):
