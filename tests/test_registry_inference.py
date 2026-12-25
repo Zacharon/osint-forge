@@ -113,6 +113,8 @@ class RegistryInferenceTests(unittest.TestCase):
             ("attack.mitre.org", True),
             ("mitre.org", True),
             ("earthquake.usgs.gov", True),
+            ("www.nasa.gov:443", True),
+            ("nasa.gov.", True),
             ("nasa.gov.lookalike.example", False),
             ("notmitre.org", False),
         ):

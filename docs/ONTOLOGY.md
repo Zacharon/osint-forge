@@ -41,7 +41,7 @@ Both backends pass the same contract tests (`tests/test_ontology.py`):
 
 - `upsert_object` writes a new revision only when content changes. Retrieval timestamps are excluded from the content hash, so re-fetching a source doesn't create fake revisions.
 - `object_history` returns every revision.
-- `list_objects` filters by type, label text and bounding box.
+- `list_objects` filters by type, label text, bounding box and start date. With a start date the newest come first.
 - `add_link` refuses links to unknown objects or unknown evidence.
 - `links_for` and `neighborhood` support link-analysis views.
 - Every write appends to `ontology_audit`.

@@ -8,7 +8,7 @@ from typing import Any
 def evidence_linker_tool(raw_findings: list[dict[str, Any]], source_clusters: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     clusters_by_item: dict[str, list[Any]] = {}
     for cluster in source_clusters or []:
-        for clustered_id in cluster.get("item_ids", []):
+        for clustered_id in dict.fromkeys(cluster.get("item_ids", [])):
             clusters_by_item.setdefault(clustered_id, []).append(cluster.get("cluster_id"))
     links = []
     for item in raw_findings:
