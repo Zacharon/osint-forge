@@ -36,6 +36,7 @@ class GovernedRunnerTests(unittest.TestCase):
             )
             self.assertEqual({record["run_id"] for record in records}, {result.run_id})
             self.assertTrue(ledger.ledger_path.exists())
+            self.assertTrue(result.artifact_summary_path.exists())
             artifact_paths = [record["artifact_path"] for record in records if "artifact_path" in record]
             self.assertEqual(
                 artifact_paths,
