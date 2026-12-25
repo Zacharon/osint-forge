@@ -254,7 +254,7 @@ def events_feed(store: OntologyStore, query: dict[str, str] | None = None, *, no
     now = now or datetime.now(UTC)
     cutoff = now - timedelta(hours=hours)
     # One day early: stored times are text and may carry an offset. _matches applies the exact cutoff.
-    since = (cutoff - timedelta(days=1)).date().isoformat()
+    since = (cutoff.astimezone(UTC) - timedelta(days=1)).date().isoformat()
     objects = store.list_objects(object_type="event", started_since=since, limit=FEED_LIMIT)
     canonical = [
         canonical_event(obj)

@@ -78,6 +78,17 @@ class LiveMapContractTests(unittest.TestCase):
             feed = events_feed(self.store, {}, now=now)
         self.assertEqual([event["id"] for event in feed["canonicalEvents"]], ["event:c-new", "event:b-mid"])
 
+    def test_feed_window_is_the_same_moment_in_every_time_zone(self) -> None:
+        self.store.upsert_object(
+            OntologyObject(
+                id="event:offset", type="event", label="offset", valid_from="2026-11-28T23:00:00-12:00",
+                provenance=[ProvenanceRef(source="s", locator="offset", observedAt="2026-12-01T00:00:00Z")],
+            )
+        )
+        for now in ("2026-11-30T10:30:00+00:00", "2026-12-01T00:30:00+14:00"):
+            feed = events_feed(self.store, {"hours": "24"}, now=datetime.fromisoformat(now))
+            self.assertEqual([event["id"] for event in feed["canonicalEvents"]], ["event:offset"], now)
+
     def test_feed_matches_contract_schema_and_enums(self) -> None:
         feed = events_feed(self.store, {}, now=fixture_now())
         schema = self.fixture["schema"]

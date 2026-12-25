@@ -117,10 +117,17 @@ class RegistryInferenceTests(unittest.TestCase):
             ("nasa.gov.", True),
             ("nasa.gov.lookalike.example", False),
             ("notmitre.org", False),
+            ("gov", False),
+            (".gov", False),
+            ("mil.", False),
         ):
             link = ExtractedSourceLink(title="A source", url=f"https://{host}/", hub_id="hub", hub_url="https://start.me/p/example")
             tier, _ = infer_trust_tier(link, "unknown", "low")
             self.assertEqual(tier == 1, official, host)
+
+    def test_an_unreadable_address_gets_the_lowest_trust_tier(self) -> None:
+        link = ExtractedSourceLink(title="NASA", url="https://[bad.nasa.gov/", hub_id="hub", hub_url="https://start.me/p/example")
+        self.assertEqual(infer_trust_tier(link, "news_events", "low")[0], 4)
 
     def test_snapshot_diff_detects_added_removed_and_recategorized_sources(self) -> None:
         engine = SourceDiscoveryEngine()
