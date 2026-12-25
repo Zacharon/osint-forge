@@ -630,6 +630,7 @@ class MissionStore:
         mission_id: str | None = None,
         source_id: str | None = None,
         min_confidence: float | None = None,
+        event_type: str | None = None,
         limit: int = 500,
     ) -> list[dict[str, Any]]:
         clauses: list[str] = []
@@ -643,6 +644,9 @@ class MissionStore:
         if min_confidence is not None:
             clauses.append("confidence >= ?")
             params.append(float(min_confidence))
+        if event_type:
+            clauses.append("json_extract(event_json, '$.event_type') = ?")
+            params.append(event_type)
         where = "WHERE " + " AND ".join(clauses) if clauses else ""
         rows = self.conn.execute(
             f"""

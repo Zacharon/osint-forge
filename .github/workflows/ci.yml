@@ -40,6 +40,14 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Check the source registry
         run: python -m osint_forge.ingestion.check_registry
+      - name: Install the package and start each command
+        # From another folder, so Python finds the installed copy and not this checkout.
+        run: |
+          python -m pip install --quiet .
+          cd "$RUNNER_TEMP"
+          for command in osint-forge osint-forge-review osint-forge-api osint-forge-usgs osint-forge-investigate; do
+            "$command" --help > /dev/null
+          done
       - name: Test the dashboard page
         run: node tests/test_dashboard_presentation.cjs
 

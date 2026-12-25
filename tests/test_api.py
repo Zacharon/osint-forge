@@ -7,6 +7,7 @@ import unittest
 import uuid
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 from osint_forge.api import ForgeApi, canonical_event, events_feed
 from osint_forge.api.projection import safe_source_url
@@ -62,6 +63,20 @@ class LiveMapContractTests(unittest.TestCase):
     def test_feed_reproduces_conformance_fixture(self) -> None:
         feed = events_feed(self.store, self.fixture["query"], now=fixture_now())
         self.assertEqual(json.loads(json.dumps(feed)), self.fixture["expected"])
+
+    def test_feed_limit_keeps_the_newest_events_in_the_window(self) -> None:
+        # Ids sort in the opposite order to the dates, and the first is outside the window.
+        for key, started in (("a-old", "2026-11-01"), ("b-mid", "2026-11-29T00:00:00Z"), ("c-new", "2026-11-30T23:00:00+05:00")):
+            self.store.upsert_object(
+                OntologyObject(
+                    id=f"event:{key}", type="event", label=key, valid_from=started,
+                    provenance=[ProvenanceRef(source="s", locator=key, observedAt="2026-12-01T00:00:00Z")],
+                )
+            )
+        now = datetime.fromisoformat("2026-12-01T00:00:00+00:00")
+        with mock.patch("osint_forge.api.projection.FEED_LIMIT", 2):
+            feed = events_feed(self.store, {}, now=now)
+        self.assertEqual([event["id"] for event in feed["canonicalEvents"]], ["event:c-new", "event:b-mid"])
 
     def test_feed_matches_contract_schema_and_enums(self) -> None:
         feed = events_feed(self.store, {}, now=fixture_now())

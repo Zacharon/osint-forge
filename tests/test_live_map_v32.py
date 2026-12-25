@@ -416,6 +416,20 @@ class LiveMapV32Tests(unittest.TestCase):
             self.assertEqual(store.count_rows("normalized_events", "m-dashboard-events"), 1)
             store.close()
 
+    def test_dashboard_event_limit_counts_only_matching_events(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = self._store(tmp, "m-limit")
+            for day, event_type in ((1, "quake"), (2, "report"), (3, "report")):
+                published = f"2026-06-0{day}T00:00:00Z"
+                store.upsert_normalized_event(
+                    mission_id="m-limit", source_id="gdelt", event_id=f"e{day}", event_fingerprint=f"e{day}",
+                    content_hash=f"e{day}", raw_payload_hash=None, event={"event_id": f"e{day}", "event_type": event_type},
+                    observed_at=published, published_at=published, confidence=0.5,
+                )
+            response = dashboard_events_response(store, event_type="quake", limit=2)
+            store.close()
+        self.assertEqual([event["event_id"] for event in response["events"]], ["e1"])
+
     def _store(self, tmp: str, mission_id: str) -> MissionStore:
         store = MissionStore(Path(tmp) / "forge.db")
         store.create_mission(mission_id, "public live map test", status="live_test")
