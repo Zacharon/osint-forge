@@ -65,11 +65,12 @@ class AgentCapitalMarketTests(unittest.TestCase):
         self.assertGreater(improved.reputation, 0.5)
         self.assertGreater(improved.recentAccuracy, 0.5)
 
-        before_false_positive = improved.credits
+        # The engine changes one account in place, so keep the numbers and not the object.
+        credits, reputation = improved.credits, improved.reputation
         degraded = engine.apply_verification_result("agent-c", useful=False, falsePositive=True)
-        self.assertLess(degraded.credits, before_false_positive)
+        self.assertLess(degraded.credits, credits)
         self.assertGreater(degraded.falsePositiveRate, 0)
-        self.assertLess(degraded.reputation, improved.reputation + 0.001)
+        self.assertLess(degraded.reputation, reputation)
 
     def test_failed_agent_penalty_reduces_credits_and_reputation(self) -> None:
         ledger = CreditLedger()

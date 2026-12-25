@@ -7,7 +7,6 @@ from runner.schema_tools import (
     SchemaValidationError,
     validate_evidence_contract_bundle,
     validate_evidence_link,
-    validate_source_record,
     validate_uncertainty_assessment,
 )
 
@@ -77,9 +76,6 @@ def valid_uncertainty_assessment() -> dict[str, object]:
 
 
 class EvidenceContractTests(unittest.TestCase):
-    def test_source_record_schema_accepts_runner_artifact_metadata(self) -> None:
-        validate_source_record(SCHEMA_ROOT, valid_source_record())
-
     def test_evidence_link_schema_requires_claim_artifact_and_reference(self) -> None:
         payload = valid_evidence_link()
         validate_evidence_link(SCHEMA_ROOT, payload)

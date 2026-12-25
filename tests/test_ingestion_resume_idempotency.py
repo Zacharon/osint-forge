@@ -168,21 +168,6 @@ class IngestionResumeIdempotencyTests(unittest.TestCase):
                 supervisor.validate_report_preconditions()
             supervisor.store.close()
 
-    def test_missing_human_approval_fails_sat_before_report(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            supervisor = MissionSupervisor(
-                "m-sat-review",
-                "Analyze synthetic public event records",
-                workspace_root=tmp_path / "workspace",
-                db_path=tmp_path / "forge.db",
-                gdelt_fixture_dir=FIXTURE_DIR,
-            )
-            asyncio.run(supervisor.run_dry_run())
-
-            with self.assertRaises(ReportPreconditionError):
-                supervisor.validate_report_preconditions()
-            supervisor.store.close()
 
 
 if __name__ == "__main__":

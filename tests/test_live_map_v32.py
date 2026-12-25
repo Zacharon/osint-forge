@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from osint_forge.analytics.source_bias import CreatorSourceProfile, SourceBiasEstimator, SourceBiasEstimatorError
 from osint_forge.dashboard.events_api import dashboard_events_response
@@ -237,16 +238,17 @@ class LiveMapV32Tests(unittest.TestCase):
                 workspace_root=tmp_path / "workspace",
             )
 
-            def fetcher(_query: str) -> list[dict[str, object]]:
-                raise TimeoutError("synthetic timeout")
-
-            result = asyncio.run(
-                service.run_gdelt(
-                    LiveIngestionRequest("m-fetch-fail", "ports", live=True, confirm_live=True, checklist_approved=True),
-                    fetcher=fetcher,
+            fetcher = mock.Mock(side_effect=TimeoutError("synthetic timeout"))
+            # Do not really wait between the tries.
+            with mock.patch("osint_forge.ingestion.live_adapters.asyncio.sleep", new=mock.AsyncMock()):
+                result = asyncio.run(
+                    service.run_gdelt(
+                        LiveIngestionRequest("m-fetch-fail", "ports", live=True, confirm_live=True, checklist_approved=True),
+                        fetcher=fetcher,
+                    )
                 )
-            )
 
+            self.assertEqual(fetcher.call_count, 3)
             self.assertEqual(result.status, "source_error")
             self.assertEqual(result.accepted_events, 0)
             self.assertIsNotNone(result.audit_artifact_path)

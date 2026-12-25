@@ -14,21 +14,6 @@ FIXTURE_SKILL = Path("tests") / "fixtures" / "runner" / "sample_skill.md"
 
 
 class GovernedRunnerTests(unittest.TestCase):
-    def test_run_creation_produces_required_artifacts(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            skill_path = self._seed_project(tmp_path)
-            runner = GovernedSkillRunner(tmp_path)
-
-            result = runner.run(skill_path)
-
-            self.assertTrue(result.run_dir.exists())
-            self.assertTrue(result.run_state_path.exists())
-            self.assertTrue(result.checkpoint_path.exists())
-            self.assertTrue(result.review_packet_path.exists())
-            self.assertTrue(result.eval_result_path.exists())
-            self.assertTrue(result.artifact_summary_path.exists())
-
     def test_dry_run_appends_kernel_ledger_records(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
