@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 from urllib.parse import urlparse
 
@@ -67,9 +67,9 @@ def _hours_apart(a: Any, b: Any) -> float | None:
     if not da or not db:
         return None
     if da.tzinfo is None:
-        da = da.replace(tzinfo=timezone.utc)
+        da = da.replace(tzinfo=UTC)
     if db.tzinfo is None:
-        db = db.replace(tzinfo=timezone.utc)
+        db = db.replace(tzinfo=UTC)
     return abs((da - db).total_seconds()) / 3600
 
 

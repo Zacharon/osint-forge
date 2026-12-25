@@ -38,7 +38,7 @@ def _directed(quote: str, sender: Any, receiver: Any) -> bool:
     return len(a) == 1 and len(b) == 1 and a[0][1] <= b[0][0] and VERB.search(quote[a[0][1] : b[0][0]]) is not None
 
 
-def verify_finding(finding: dict[str, Any], case: dict[str, Any]) -> dict[str, Any]:
+def verify_finding(finding: dict[str, Any], case: dict[str, Any]) -> dict[str, Any]:  # noqa: C901 - over the limit before the limit existed
     texts = {s["source_id"]: s.get("text", "") for s in case.get("sources", [])}
     entities = {e["entity_id"]: e for e in case.get("entities", [])}
     assertions = {a.get("assertion_id"): a for a in case.get("assertions", [])}
@@ -111,10 +111,10 @@ def verify_finding(finding: dict[str, Any], case: dict[str, Any]) -> dict[str, A
         if not path or len(path) < 2 or len(holders) != len(path):
             problems.append("supported path finding needs at least two ledgers and one holder slot per ledger")
         else:
-            for left, right in zip(path, path[1:]):
+            for left, right in zip(path, path[1:], strict=False):
                 if not hop_established(left, right):
                     problems.append(f"hop {left}->{right} has no cited transfer assertion whose own quote states it")
-            for position, (account, entity_id) in enumerate(zip(path, holders)):
+            for position, (account, entity_id) in enumerate(zip(path, holders, strict=True)):
                 endpoint = position in (0, len(path) - 1)
                 if entity_id is None and not endpoint:
                     continue  # an unattributed intermediate ledger is allowed; its hops are checked above

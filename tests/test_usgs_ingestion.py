@@ -6,7 +6,7 @@ import os
 import tempfile
 import unittest
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from unittest import mock
 
@@ -18,7 +18,7 @@ from osint_forge.ontology import SQLiteOntologyStore
 
 FIXTURE = Path(__file__).parent / "fixtures" / "usgs" / "summary_feed.json"
 RETRIEVED = "2026-10-18T06:00:00Z"
-NOW = datetime(2026, 10, 19, tzinfo=timezone.utc)
+NOW = datetime(2026, 10, 19, tzinfo=UTC)
 
 
 def feed() -> dict:

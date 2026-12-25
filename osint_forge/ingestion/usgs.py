@@ -21,7 +21,7 @@ import argparse
 import json
 import urllib.request
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -80,7 +80,7 @@ def _iso_from_ms(value: Any) -> str | None:
     if number is None:
         return None
     try:
-        moment = datetime.fromtimestamp(number / 1000, tz=timezone.utc)
+        moment = datetime.fromtimestamp(number / 1000, tz=UTC)
     except (OverflowError, OSError, ValueError):
         return None
     return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -260,7 +260,7 @@ def fetch_usgs_feed(url: str = USGS_FEED_URL, *, timeout: float = 30.0) -> dict[
     parts = urlsplit(url)
     if parts.scheme != "https" or parts.hostname != "earthquake.usgs.gov":
         raise UsgsFeedError("USGS feed URL must be on https://earthquake.usgs.gov")
-    request = urllib.request.Request(url, headers={"Accept": "application/geo+json, application/json", "User-Agent": "osint-forge"})
+    request = urllib.request.Request(url, headers={"Accept": "application/geo+json, application/json", "User-Agent": "osint-forge"})  # noqa: S310 - host checked above
     with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - host checked above
         body = response.read(MAX_FEED_BYTES + 1)
     if len(body) > MAX_FEED_BYTES:

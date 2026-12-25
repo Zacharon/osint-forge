@@ -6,7 +6,8 @@ import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol, Sequence
+from typing import Any, Protocol
+from collections.abc import Sequence
 
 
 class OptionalDependencyUnavailable(RuntimeError):
@@ -35,7 +36,7 @@ class MemoryCheckpointRecord:
     payload: dict[str, Any]
 
     @classmethod
-    def from_file(cls, path: Path) -> "MemoryCheckpointRecord":
+    def from_file(cls, path: Path) -> MemoryCheckpointRecord:
         payload = json.loads(path.read_text(encoding="utf-8"))
         facts = payload.get("extracted_facts", [])
         if not isinstance(facts, list):
@@ -130,7 +131,7 @@ class FileCheckpointRetriever:
                 score=cosine_similarity(query_embedding, embedding),
                 backend=self.backend_name,
             )
-            for record, embedding in zip(records, embeddings[1:])
+            for record, embedding in zip(records, embeddings[1:], strict=False)
         ]
         results.sort(key=lambda item: (item.score, item.checkpoint.created_at), reverse=True)
         return results[:limit]
@@ -191,7 +192,7 @@ class ChromaCheckpointRetriever:
         distances = response.get("distances", [[]])[0]
         by_id = {record.checkpoint_id or record.run_id: record for record in records}
         results: list[CheckpointRetrievalResult] = []
-        for checkpoint_id, distance in zip(ids, distances):
+        for checkpoint_id, distance in zip(ids, distances, strict=False):
             record = by_id.get(str(checkpoint_id))
             if record is None:
                 continue
@@ -251,7 +252,7 @@ def build_checkpoint_retriever(
 def cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
     if len(left) != len(right):
         raise ValueError("embedding vectors must have the same dimensions")
-    dot = sum(a * b for a, b in zip(left, right))
+    dot = sum(a * b for a, b in zip(left, right, strict=True))
     left_norm = math.sqrt(sum(a * a for a in left))
     right_norm = math.sqrt(sum(b * b for b in right))
     if left_norm == 0.0 or right_norm == 0.0:

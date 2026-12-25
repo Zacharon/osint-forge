@@ -27,6 +27,7 @@ from osint_forge.investigation import (
 )
 from osint_forge.investigation.agent_tools import TOOL_SPECS, AgentToolAdapter
 from osint_forge.investigation.bench import reference_accuracy, run_benchmark
+from osint_forge.investigation.model import SimulatedCrash
 from osint_forge.investigation.verify import verify_finding
 from runner.schema_tools import validate_evidence_contract_bundle
 
@@ -221,7 +222,7 @@ class OperationalTests(_Base):
         self.assertEqual(retried["status"], "awaiting_review")
 
     def test_restart_recovers_without_redoing_completed_steps(self) -> None:
-        with self.assertRaises(Exception):
+        with self.assertRaises(SimulatedCrash):
             self.ask("Q1", key="crash", faults={"assess": ["crash"]})
         job_id = self.svc.find_job(HUMAN, "crash")["job_id"]
         self.assertEqual(self.svc.get_job(job_id)["status"], "running")
@@ -236,7 +237,7 @@ class OperationalTests(_Base):
         self.assertEqual(counts, {"resolve": 1, "search": 1, "assess": 2, "compose": 1})
 
     def test_a_job_with_a_live_lease_is_not_run_twice(self) -> None:
-        with self.assertRaises(Exception):
+        with self.assertRaises(SimulatedCrash):
             self.ask("Q1", key="live-lease", faults={"search": ["crash"]})
         job_id = self.svc.find_job(HUMAN, "live-lease")["job_id"]
         self.svc.close()
@@ -688,7 +689,7 @@ class RecheckRegressionTests(_Base):
         self.assertNotIn("step_retry", events[events.index("job_reviewed"):])
 
     def test_recover_reports_only_jobs_it_actually_resumed(self) -> None:
-        with self.assertRaises(Exception):
+        with self.assertRaises(SimulatedCrash):
             self.ask("Q1", key="recover-race", faults={"assess": ["crash"]})
         job_id = self.svc.find_job(HUMAN, "recover-race")["job_id"]
         self.svc.close()
@@ -714,7 +715,7 @@ class RecheckRegressionTests(_Base):
             job = real_submit(*args)
             other = InvestigationService(self.db, sleep=lambda _s: None, lease_seconds=3600)
             try:
-                with self.assertRaises(Exception):
+                with self.assertRaises(SimulatedCrash):
                     other.run(job["job_id"], faults={"search": ["crash"]})
             finally:
                 other.close()
@@ -883,7 +884,7 @@ class SecondRecheckRegressionTests(_Base):
         def claimed_elsewhere(jid, **kwargs):
             other = InvestigationService(self.db, sleep=lambda _s: None, lease_seconds=3600)
             try:
-                with self.assertRaises(Exception):
+                with self.assertRaises(SimulatedCrash):
                     other.run(jid, faults={"search": ["crash"]})
             finally:
                 other.close()
@@ -894,7 +895,7 @@ class SecondRecheckRegressionTests(_Base):
         self.assertEqual(result["status"], "running")
 
     def test_recover_does_not_start_a_requeued_job(self) -> None:
-        with self.assertRaises(Exception):
+        with self.assertRaises(SimulatedCrash):
             self.ask("Q1", key="requeue", faults={"assess": ["crash"]})
         job_id = self.svc.find_job(HUMAN, "requeue")["job_id"]
         self.svc.close()

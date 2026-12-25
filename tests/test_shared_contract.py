@@ -42,7 +42,7 @@ class SharedContractTests(unittest.TestCase):
         rows = project_ledger(self.root, self.contract)
         self.assertEqual(len(rows), 6)
         self.assertTrue(set(self.contract.REQUIRED_DRY_RUN_ARTIFACT_TYPES) <= {r['artifact_type'] for r in rows})
-        for source, row in zip(self.ledger.read_records(), rows):
+        for source, row in zip(self.ledger.read_records(), rows, strict=True):
             self.assertEqual(json.loads(row['source_record_json']), source)
             self.assertEqual(row['artifact_path'], source.get('artifact_path'))
         self.assertEqual(rows[-1]['raw_lifecycle_state'], 'needs_human_approval')
@@ -54,7 +54,7 @@ class SharedContractTests(unittest.TestCase):
     def test_all_shared_aliases(self):
         for alias, expected in self.contract.LIFECYCLE_ALIASES.items():
             with self.subTest(alias=alias):
-                self.rewrite(lambda rs: rs[-1]['payload'].update(to_status=alias))
+                self.rewrite(lambda rs, alias=alias: rs[-1]['payload'].update(to_status=alias))
                 row = project_ledger(self.root,self.contract)[-1]
                 self.assertEqual(row['raw_lifecycle_state'],alias)
                 self.assertEqual(row['lifecycle_state'],expected)
@@ -62,7 +62,7 @@ class SharedContractTests(unittest.TestCase):
     def test_invalid_missing_and_mission_states_fail_closed(self):
         for state in [None, '', 'bogus', 'completed', 'awaiting_review', 'plan_ready', ' approved']:
             with self.subTest(state=state):
-                self.rewrite(lambda rs: rs[-1]['payload'].update(to_status=state))
+                self.rewrite(lambda rs, state=state: rs[-1]['payload'].update(to_status=state))
                 with self.assertRaises(ValueError): project_ledger(self.root,self.contract)
         self.rewrite(lambda rs: rs[-1]['payload'].pop('to_status'))
         with self.assertRaises(ValueError): project_ledger(self.root,self.contract)

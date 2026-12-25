@@ -5,7 +5,7 @@ import json
 import os
 import unittest
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 from osint_forge.api import ForgeApi, canonical_event, events_feed

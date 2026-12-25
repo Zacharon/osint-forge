@@ -16,7 +16,8 @@ import sqlite3
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from osint_forge.governance.pii_sanitizer import PIISanitizer
 from osint_forge.provenance import stable_hash, utc_now

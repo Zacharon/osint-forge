@@ -6,7 +6,8 @@ import asyncio
 import inspect
 import time
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
+from typing import Any
+from collections.abc import Awaitable, Callable
 
 from osint_forge.governance.pii_sanitizer import PIISanitizer, ToolRiskLevel
 from osint_forge.governance.schema_validator import CaseFileManifest, SchemaDriftError
@@ -45,7 +46,7 @@ class ToolRegistry:
     def names(self) -> list[str]:
         return sorted(self._tools)
 
-    async def run_governed_tool(self, mission_id: str, tool_name: str, **kwargs: Any) -> dict[str, Any]:
+    async def run_governed_tool(self, mission_id: str, tool_name: str, **kwargs: Any) -> dict[str, Any]:  # noqa: C901 - over the limit before the limit existed
         spec = self._tools.get(tool_name)
         if spec is None:
             raise GovernedToolError(f"unknown tool: {tool_name}")
@@ -181,7 +182,7 @@ class ToolRegistry:
                 started_at=started,
             )
             return output
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             self.store.record_tool_run(
                 mission_id=mission_id,
                 tool_name=tool_name,

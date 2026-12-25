@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
-from typing import Sequence
+from collections.abc import Sequence
 
 from experiments.vector_memory import FileCheckpointRetriever, build_checkpoint_retriever
 

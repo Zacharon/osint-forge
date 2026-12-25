@@ -650,7 +650,7 @@ class MissionStore:
             {where}
             ORDER BY COALESCE(published_at, observed_at) DESC, updated_at DESC
             LIMIT ?
-            """,
+            """,  # noqa: S608 - fixed column text and ? placeholders; table names come from an allow list
             (*params, int(limit)),
         ).fetchall()
         return [
@@ -675,7 +675,7 @@ class MissionStore:
         }
         if table not in allowed:
             raise ValueError(f"unsupported table: {table}")
-        row = self.conn.execute(f"SELECT COUNT(*) AS count FROM {table} WHERE mission_id = ?", (mission_id,)).fetchone()
+        row = self.conn.execute(f"SELECT COUNT(*) AS count FROM {table} WHERE mission_id = ?", (mission_id,)).fetchone()  # noqa: S608 - fixed column text and ? placeholders; table names come from an allow list
         return int(row["count"])
 
     def has_event(self, mission_id: str, event_type: str, event_key: str) -> bool:

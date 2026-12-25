@@ -24,7 +24,13 @@ pythonpath = ["."]
 
 [tool.ruff]
 target-version = "py311"
-lint.select = ["E9", "F", "B", "S", "UP"]
+extend-exclude = ["docs/evidence"]  # dated records, kept as they were run
+lint.select = ["E9", "F", "B", "S", "UP", "C901"]
+lint.ignore = ["UP042"]  # StrEnum changes str() of MissionStatus; not worth the risk
+lint.mccabe.max-complexity = 15
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S603"]  # tests assert and start this package's own commands
 
 [tool.mypy]
 python_version = "3.11"

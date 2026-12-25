@@ -79,7 +79,7 @@ def _pick(record: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
     return {k: json.loads(json.dumps(record[k])) for k in fields if k in record}
 
 
-def sanitize_case(case: dict[str, Any], sanitizer: PIISanitizer | None = None, *, scan: bool = True) -> tuple[dict[str, Any], list[str]]:
+def sanitize_case(case: dict[str, Any], sanitizer: PIISanitizer | None = None, *, scan: bool = True) -> tuple[dict[str, Any], list[str]]:  # noqa: C901 - over the limit before the limit existed
     """Return the only form of a case that is ever persisted.
 
     Every record is rebuilt from a per-kind field allowlist. Blocked sources keep
@@ -211,7 +211,7 @@ class CaseGraph:
 
     # ---- construction -------------------------------------------------
     @classmethod
-    def build(cls, case: dict[str, Any], sanitizer: PIISanitizer | None = None, *, rescan: bool = True) -> "CaseGraph":
+    def build(cls, case: dict[str, Any], sanitizer: PIISanitizer | None = None, *, rescan: bool = True) -> CaseGraph:  # noqa: C901 - over the limit before the limit existed
         if not isinstance(case, dict):
             raise InvalidRequest("case must be an object")
         case_id = _require_id(case.get("case_id"), "case_id")
