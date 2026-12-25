@@ -507,9 +507,10 @@ class MissionStore:
         self.conn.commit()
 
     def upsert_ingested_records(self, mission_id: str, records: list[dict[str, Any]]) -> None:
-        """Save the records together, so a large folder waits for the disk once."""
+        """Save the records together, so a large folder waits for the disk once. An error saves none of them."""
         now = time.time()
-        with self._lock:
+        # "with self.conn" commits at the end, or rolls back when any row fails.
+        with self._lock, self.conn:
             self.conn.executemany(
                 """
                 INSERT INTO ingested_records(
@@ -540,7 +541,6 @@ class MissionStore:
                     for record in records
                 ],
             )
-            self.conn.commit()
 
     def record_raw_payload(
         self,

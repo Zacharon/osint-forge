@@ -12,10 +12,11 @@ import json
 import sqlite3
 from collections import deque
 from contextlib import contextmanager
+from functools import wraps
 from importlib import resources
 from pathlib import Path
 from typing import Any
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 
 from osint_forge.ontology.model import OntologyError, OntologyLink, OntologyObject
 from osint_forge.provenance import stable_hash, stable_json, utc_now
@@ -77,6 +78,20 @@ def translate_placeholders(statement: str, placeholder: str) -> str:  # noqa: C9
     return "".join(out)
 
 
+def _undone_on_error(write: Callable[..., Any]) -> Callable[..., Any]:
+    """Undo a write that fails or is refused. Inside a batch this fails the whole batch, even if the caller hides the error."""
+
+    @wraps(write)
+    def wrapper(self: OntologyStore, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return write(self, *args, **kwargs)
+        except Exception:
+            self._rollback()
+            raise
+
+    return wrapper
+
+
 class OntologyStore:
     """Backend-neutral ontology operations. Use ``SQLiteOntologyStore`` or ``PostgresOntologyStore``."""
 
@@ -113,7 +128,7 @@ class OntologyStore:
 
     @contextmanager
     def batch(self) -> Iterator[None]:
-        """Save every write in the block together. If one fails, none of them is saved."""
+        """Save every write in the block together. If one fails or is refused, none of them is saved."""
         if self._in_batch:
             raise OntologyError("a batch is already open")
         self._in_batch, self._batch_failed = True, False
@@ -132,6 +147,7 @@ class OntologyStore:
         self.conn.close()
 
     # -- objects -------------------------------------------------------
+    @_undone_on_error
     def upsert_object(self, obj: OntologyObject, *, actor: str = "system") -> tuple[int, bool]:
         """Write an object. Returns ``(revision, changed)``; identical content is a no-op."""
         content_hash = obj.content_hash()
@@ -156,28 +172,24 @@ class OntologyStore:
             content_hash,
             now,
         )
-        try:
-            if row:
-                self._execute(
-                    """UPDATE ontology_objects SET type = ?, label = ?, properties = ?, provenance = ?, lat = ?, lon = ?,
-                       valid_from = ?, valid_to = ?, revision = ?, content_hash = ?, updated_at = ? WHERE id = ?""",
-                    values + (obj.id,),
-                )
-            else:
-                self._execute(
-                    """INSERT INTO ontology_objects (type, label, properties, provenance, lat, lon, valid_from, valid_to,
-                       revision, content_hash, updated_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    values + (obj.id,),
-                )
+        if row:
             self._execute(
-                "INSERT INTO ontology_object_revisions (id, revision, content_hash, body, recorded_at) VALUES (?, ?, ?, ?, ?)",
-                (obj.id, revision, content_hash, self._json_param(body), now),
+                """UPDATE ontology_objects SET type = ?, label = ?, properties = ?, provenance = ?, lat = ?, lon = ?,
+                   valid_from = ?, valid_to = ?, revision = ?, content_hash = ?, updated_at = ? WHERE id = ?""",
+                values + (obj.id,),
             )
-            self._audit("object.revised" if row else "object.created", obj.id, content_hash, actor, now)
-            self._commit()
-        except Exception:
-            self._rollback()
-            raise
+        else:
+            self._execute(
+                """INSERT INTO ontology_objects (type, label, properties, provenance, lat, lon, valid_from, valid_to,
+                   revision, content_hash, updated_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                values + (obj.id,),
+            )
+        self._execute(
+            "INSERT INTO ontology_object_revisions (id, revision, content_hash, body, recorded_at) VALUES (?, ?, ?, ?, ?)",
+            (obj.id, revision, content_hash, self._json_param(body), now),
+        )
+        self._audit("object.revised" if row else "object.created", obj.id, content_hash, actor, now)
+        self._commit()
         return revision, True
 
     def get_object(self, object_id: str) -> OntologyObject | None:
@@ -229,6 +241,7 @@ class OntologyStore:
         return [self._object_from_row(row) for row in rows]
 
     # -- links ---------------------------------------------------------
+    @_undone_on_error
     def add_link(self, link: OntologyLink, *, actor: str = "system") -> bool:
         """Write a link. Returns False when an identical link already exists."""
         missing = [i for i in {link.from_id, link.to_id, *link.evidence_ids} if not self._object_exists(i)]
@@ -243,36 +256,32 @@ class OntologyStore:
         ):
             return False
         now = utc_now()
-        try:
-            if existing:
-                self._execute(
-                    "UPDATE ontology_links SET evidence_ids = ?, confidence = ?, rationale = ?, provenance = ? WHERE id = ?",
-                    (self._json_param(link.evidence_ids), link.confidence, link.rationale, self._json_param(body["provenance"]), link.id),
-                )
-            else:
-                self._execute(
-                    """INSERT INTO ontology_links (id, type, from_id, to_id, evidence_ids, confidence, rationale,
-                       valid_from, valid_to, provenance, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        link.id,
-                        link.type,
-                        link.from_id,
-                        link.to_id,
-                        self._json_param(link.evidence_ids),
-                        link.confidence,
-                        link.rationale,
-                        link.valid_from,
-                        link.valid_to,
-                        self._json_param(body["provenance"]),
-                        link.created_at,
-                    ),
-                )
-            link_hash = stable_hash({k: v for k, v in body.items() if k != "created_at"})
-            self._audit("link.revised" if existing else "link.created", link.id, link_hash, actor, now)
-            self._commit()
-        except Exception:
-            self._rollback()
-            raise
+        if existing:
+            self._execute(
+                "UPDATE ontology_links SET evidence_ids = ?, confidence = ?, rationale = ?, provenance = ? WHERE id = ?",
+                (self._json_param(link.evidence_ids), link.confidence, link.rationale, self._json_param(body["provenance"]), link.id),
+            )
+        else:
+            self._execute(
+                """INSERT INTO ontology_links (id, type, from_id, to_id, evidence_ids, confidence, rationale,
+                   valid_from, valid_to, provenance, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    link.id,
+                    link.type,
+                    link.from_id,
+                    link.to_id,
+                    self._json_param(link.evidence_ids),
+                    link.confidence,
+                    link.rationale,
+                    link.valid_from,
+                    link.valid_to,
+                    self._json_param(body["provenance"]),
+                    link.created_at,
+                ),
+            )
+        link_hash = stable_hash({k: v for k, v in body.items() if k != "created_at"})
+        self._audit("link.revised" if existing else "link.created", link.id, link_hash, actor, now)
+        self._commit()
         return True
 
     def links_for(

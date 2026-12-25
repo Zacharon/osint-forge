@@ -211,6 +211,24 @@ class StoreContract:
         self.store.conn.rollback()
         self.assertIsNotNone(self.store.get_object("place:batch-e"))
 
+    def test_a_refused_write_fails_its_batch_even_when_the_caller_hides_it(self) -> None:
+        self.store.upsert_object(hormuz())
+        to_nothing = OntologyLink(type="part_of", from_id=hormuz().id, to_id="place:nowhere", provenance=[prov("x")])
+        refusals = {
+            "type": lambda: self.store.upsert_object(_retyped()),
+            "link": lambda: self.store.add_link(to_nothing),
+        }
+        for name, write in refusals.items():
+            new = OntologyObject(id=f"place:before-{name}", type="place", label=name, provenance=[prov(name)])
+            with self.subTest(name):
+                with self.assertRaisesRegex(OntologyError, "nothing was saved"), self.store.batch():
+                    self.store.upsert_object(new)
+                    with self.assertRaises(OntologyError):
+                        write()
+                self.assertIsNone(self.store.get_object(new.id))
+                # The store still works afterwards.
+                self.assertEqual(self.store.upsert_object(new), (1, True))
+
     def test_every_write_is_audited(self) -> None:
         self.seed()
         actions = [row["action"] for row in self.store.audit_log("place:strait-of-hormuz")]
