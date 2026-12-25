@@ -70,7 +70,7 @@ def _finite(value: Any) -> float | None:
         return None
     try:
         number = float(value)
-    except ValueError:
+    except (ValueError, OverflowError):
         return None
     return number if number == number and abs(number) != float("inf") else None
 
@@ -127,7 +127,8 @@ def feature_to_event(feature: dict[str, Any], retrieved_at: str) -> OntologyObje
     if feature_id is None:
         raise UsgsFeedError("missing-stable-id")
     props = feature.get("properties") or {}
-    coords = (feature.get("geometry") or {}).get("coordinates")
+    geometry = feature.get("geometry")
+    coords = geometry.get("coordinates") if isinstance(geometry, dict) else None
     if not isinstance(coords, list) or len(coords) < 2:
         raise UsgsFeedError("missing-coordinates")
     lon, lat = _finite(coords[0]), _finite(coords[1])
@@ -216,6 +217,9 @@ def _write_features(store: OntologyStore, features: list[Any], summary: IngestSu
             summary.rejected.append({"id": "", "reason": "missing-stable-id"})
             continue
         props = feature.get("properties") or {}
+        if not isinstance(props, dict):
+            summary.rejected.append({"id": feature_id, "reason": "invalid-properties"})
+            continue
         updated = _iso_from_ms(props.get("updated"))
         if updated is None:
             summary.rejected.append({"id": feature_id, "reason": "invalid-source-update-time"})
