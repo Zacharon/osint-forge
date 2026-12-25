@@ -373,7 +373,8 @@ def infer_legal(link: ExtractedSourceLink, source_type: OSINTDomain, method: Ing
 
 def infer_trust_tier(link: ExtractedSourceLink, source_type: OSINTDomain, legal_risk: LegalRisk) -> tuple[int, str]:
     domain = link.domain
-    if domain.endswith((".gov", ".mil")) or any(token in domain for token in ("nasa.gov", "usgs.gov", "noaa.gov", "mitre.org", "nist.gov")):
+    # Match the end of the host name: "mitre.org.example.com" is not MITRE.
+    if f".{domain}".endswith((".gov", ".mil", ".mitre.org")):
         return 1, "official government or standards source"
     if source_type in {"news_events", "geospatial_intel", "cyber_threat_intel", "maritime_aviation"} and legal_risk != "high":
         return 2, "established public-source category"
