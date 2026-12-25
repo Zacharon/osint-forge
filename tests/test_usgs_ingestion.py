@@ -270,6 +270,14 @@ class UsgsCliTests(unittest.TestCase):
         self.assertFalse(entry.live_enabled_default)
         self.assertEqual(entry.pii_risk, "low")
 
+    def test_a_feed_is_saved_once_however_many_features_it_has(self) -> None:
+        store = SQLiteOntologyStore(":memory:")
+        statements: list[str] = []
+        store.conn.set_trace_callback(statements.append)
+        self.assertEqual(ingest_usgs_feed(store, feed(), retrieved_at=RETRIEVED).created, 4)
+        self.assertEqual(statements.count("COMMIT"), 1)
+        store.close()
+
     def test_file_run_loads_fixture(self) -> None:
         with mock.patch("builtins.print") as printed:
             usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])

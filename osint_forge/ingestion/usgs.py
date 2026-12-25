@@ -199,6 +199,16 @@ def ingest_usgs_feed(
     if len(features) > MAX_FEATURES:
         raise UsgsFeedError(f"USGS feed has more than {MAX_FEATURES} features")
     summary = IngestSummary(retrieved_at=retrieved_at or utc_now())
+    # One save for the whole feed. A save per feature waits for the disk hundreds of times.
+    with store.batch():
+        accepted = _write_features(store, features, summary, actor)
+    if features and accepted == 0:
+        raise UsgsFeedError("USGS feed contained no acceptable records")
+    return summary
+
+
+def _write_features(store: OntologyStore, features: list[Any], summary: IngestSummary, actor: str) -> int:
+    """Write each feature, count the outcome in ``summary`` and return how many were acceptable."""
     accepted = 0
     for feature in features:
         feature_id = _feature_id(feature)
@@ -250,9 +260,7 @@ def ingest_usgs_feed(
             summary.created += 1
         else:
             summary.revised += 1
-    if features and accepted == 0:
-        raise UsgsFeedError("USGS feed contained no acceptable records")
-    return summary
+    return accepted
 
 
 def fetch_usgs_feed(url: str = USGS_FEED_URL, *, timeout: float = 30.0) -> dict[str, Any]:

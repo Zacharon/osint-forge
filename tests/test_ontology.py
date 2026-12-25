@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import unittest
 import uuid
+from unittest import mock
 
 from osint_forge.ontology import (
     OntologyError,
@@ -186,6 +187,29 @@ class StoreContract:
         two = self.store.neighborhood("place:strait-of-hormuz", depth=2)
         self.assertEqual(len(two["objects"]), 3)
         self.assertEqual(len(two["links"]), 2)
+
+    def test_a_failed_batch_saves_nothing(self) -> None:
+        def place(key: str) -> OntologyObject:
+            return OntologyObject(id=f"place:{key}", type="place", label=key, provenance=[prov(key)])
+
+        with self.assertRaises(RuntimeError), self.store.batch():
+            self.store.upsert_object(place("batch-a"))
+            raise RuntimeError("stopped halfway")
+        self.assertIsNone(self.store.get_object("place:batch-a"))
+
+        # A caller that hides one failed write must not end up with half a batch.
+        with self.assertRaisesRegex(OntologyError, "nothing was saved"), self.store.batch():
+            self.store.upsert_object(place("batch-b"))
+            with mock.patch.object(self.store, "_audit", side_effect=RuntimeError("write failed")), self.assertRaises(RuntimeError):
+                self.store.upsert_object(place("batch-c"))
+            self.store.upsert_object(place("batch-d"))
+        for key in ("batch-b", "batch-c", "batch-d"):
+            self.assertIsNone(self.store.get_object(f"place:{key}"))
+
+        with self.store.batch():
+            self.store.upsert_object(place("batch-e"))
+        self.store.conn.rollback()
+        self.assertIsNotNone(self.store.get_object("place:batch-e"))
 
     def test_every_write_is_audited(self) -> None:
         self.seed()

@@ -43,38 +43,33 @@ class GDELTDryRunConnector:
         safe_records: list[dict[str, Any]] = []
         blocked_count = 0
 
-        for path in fixture_paths:
-            for record in self._load_fixture(path):
-                normalized = self._normalize_record(record, path.name, collected_at)
-                pii_result = self.sanitizer.check_payload(normalized, tool_risk_level="high")
-                if not pii_result.is_safe:
-                    blocked_count += 1
-                    self.store.log_event(
-                        self.mission_id,
-                        "PII_REJECTED_INGESTION_RECORD",
-                        {
-                            "source_name": normalized["source_name"],
-                            "fixture_name": normalized["fixture_name"],
-                            "record_fingerprint": normalized["record_fingerprint"],
-                            "reason": pii_result.reason,
-                            "log_entry": pii_result.log_entry,
-                        },
-                        event_key=f"{normalized['fixture_name']}:{normalized['record_fingerprint']}",
-                    )
-                    if pii_result.blocked_attribute == "prompt injection":
-                        raise GDELTDryRunConnectorError("prompt injection detected in fixture source text")
-                    continue
+        try:
+            for path in fixture_paths:
+                for record in self._load_fixture(path):
+                    normalized = self._normalize_record(record, path.name, collected_at)
+                    pii_result = self.sanitizer.check_payload(normalized, tool_risk_level="high")
+                    if not pii_result.is_safe:
+                        blocked_count += 1
+                        self.store.log_event(
+                            self.mission_id,
+                            "PII_REJECTED_INGESTION_RECORD",
+                            {
+                                "source_name": normalized["source_name"],
+                                "fixture_name": normalized["fixture_name"],
+                                "record_fingerprint": normalized["record_fingerprint"],
+                                "reason": pii_result.reason,
+                                "log_entry": pii_result.log_entry,
+                            },
+                            event_key=f"{normalized['fixture_name']}:{normalized['record_fingerprint']}",
+                        )
+                        if pii_result.blocked_attribute == "prompt injection":
+                            raise GDELTDryRunConnectorError("prompt injection detected in fixture source text")
+                        continue
 
-                self.store.upsert_ingested_record(
-                    mission_id=self.mission_id,
-                    source_name=normalized["source_name"],
-                    record_fingerprint=normalized["record_fingerprint"],
-                    content_hash=normalized["content_hash"],
-                    fixture_name=normalized["fixture_name"],
-                    record=normalized,
-                    collected_at=normalized["collected_at"],
-                )
-                safe_records.append(normalized)
+                    safe_records.append(normalized)
+        finally:
+            # Also keep what was accepted before a prompt injection stopped the run.
+            self.store.upsert_ingested_records(self.mission_id, safe_records)
 
         return {
             "raw_findings": safe_records,

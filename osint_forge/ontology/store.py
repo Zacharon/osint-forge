@@ -11,10 +11,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections import deque
+from contextlib import contextmanager
 from importlib import resources
 from pathlib import Path
 from typing import Any
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 
 from osint_forge.ontology.model import OntologyError, OntologyLink, OntologyObject
 from osint_forge.provenance import stable_hash, stable_json, utc_now
@@ -83,6 +84,8 @@ class OntologyStore:
 
     def __init__(self, connection: Any) -> None:
         self.conn = connection
+        self._in_batch = False
+        self._batch_failed = False
 
     # -- backend hooks -------------------------------------------------
     def _json_param(self, value: Any) -> Any:
@@ -101,7 +104,29 @@ class OntologyStore:
         return cursor
 
     def _commit(self) -> None:
-        self.conn.commit()
+        if not self._in_batch:
+            self.conn.commit()
+
+    def _rollback(self) -> None:
+        self._batch_failed = self._in_batch
+        self.conn.rollback()
+
+    @contextmanager
+    def batch(self) -> Iterator[None]:
+        """Save every write in the block together. If one fails, none of them is saved."""
+        if self._in_batch:
+            raise OntologyError("a batch is already open")
+        self._in_batch, self._batch_failed = True, False
+        try:
+            yield
+            if self._batch_failed:
+                raise OntologyError("a write in this batch failed, so nothing was saved")
+            self.conn.commit()
+        except BaseException:
+            self.conn.rollback()
+            raise
+        finally:
+            self._in_batch = False
 
     def close(self) -> None:
         self.conn.close()
@@ -151,7 +176,7 @@ class OntologyStore:
             self._audit("object.revised" if row else "object.created", obj.id, content_hash, actor, now)
             self._commit()
         except Exception:
-            self.conn.rollback()
+            self._rollback()
             raise
         return revision, True
 
@@ -246,7 +271,7 @@ class OntologyStore:
             self._audit("link.revised" if existing else "link.created", link.id, link_hash, actor, now)
             self._commit()
         except Exception:
-            self.conn.rollback()
+            self._rollback()
             raise
         return True
 

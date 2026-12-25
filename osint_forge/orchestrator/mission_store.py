@@ -506,20 +506,11 @@ class MissionStore:
         )
         self.conn.commit()
 
-    def upsert_ingested_record(
-        self,
-        *,
-        mission_id: str,
-        source_name: str,
-        record_fingerprint: str,
-        content_hash: str,
-        fixture_name: str,
-        record: dict[str, Any],
-        collected_at: str,
-    ) -> bool:
+    def upsert_ingested_records(self, mission_id: str, records: list[dict[str, Any]]) -> None:
+        """Save the records together, so a large folder waits for the disk once."""
         now = time.time()
         with self._lock:
-            cur = self.conn.execute(
+            self.conn.executemany(
                 """
                 INSERT INTO ingested_records(
                     mission_id, source_name, record_fingerprint, content_hash,
@@ -534,20 +525,22 @@ class MissionStore:
                     updated_at=excluded.updated_at
                 WHERE ingested_records.content_hash != excluded.content_hash
                 """,
-                (
-                    mission_id,
-                    source_name,
-                    record_fingerprint,
-                    content_hash,
-                    fixture_name,
-                    self._json(record),
-                    collected_at,
-                    now,
-                    now,
-                ),
+                [
+                    (
+                        mission_id,
+                        record["source_name"],
+                        record["record_fingerprint"],
+                        record["content_hash"],
+                        record["fixture_name"],
+                        self._json(record),
+                        record["collected_at"],
+                        now,
+                        now,
+                    )
+                    for record in records
+                ],
             )
             self.conn.commit()
-            return cur.rowcount == 1
 
     def record_raw_payload(
         self,
