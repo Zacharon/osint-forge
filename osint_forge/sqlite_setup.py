@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Any
 
 
@@ -13,5 +13,6 @@ def close_on_error(database: Any) -> Iterator[None]:
     try:
         yield
     except BaseException:
-        database.close()
+        with suppress(Exception):  # the first error says what went wrong
+            database.close()
         raise

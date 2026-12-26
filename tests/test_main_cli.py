@@ -16,6 +16,7 @@ from osint_forge.main import main
 from osint_forge.ontology import SQLiteOntologyStore
 from osint_forge.orchestrator.mission_store import MissionStore
 from osint_forge.review.review_cli import main as review_main
+from osint_forge.sqlite_setup import close_on_error
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "gdelt"
@@ -243,6 +244,13 @@ class MainCliTests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.ProgrammingError, "closed"):
             opened[-1].execute("SELECT 1")
         self.assertEqual(len(opened), 4)
+
+    def test_a_failed_close_does_not_hide_the_first_error(self) -> None:
+        database = mock.Mock()
+        database.close.side_effect = ValueError("close failed")
+        with self.assertRaisesRegex(OSError, "port in use"), close_on_error(database):
+            raise OSError("port in use")
+        database.close.assert_called_once_with()
 
 
 if __name__ == "__main__":
