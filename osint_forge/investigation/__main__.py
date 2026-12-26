@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from osint_forge.input_files import parse_json
+
 from .agent_tools import TOOL_SPECS, AgentToolAdapter
 from .graph import check_case_shape, load_case_file
 from .model import ActionDenied, DatabaseUnavailable, InvalidRequest, InvestigationError, NotFound, Principal, StateConflict
@@ -35,11 +37,13 @@ def _open(db: str) -> InvestigationService:
         raise DatabaseUnavailable(f"cannot use database {db}: {exc}") from exc
 
 
-def _arguments(text: str) -> Any:
+def _arguments(tool: str, text: str) -> Any:
     try:
-        return json.loads(text)
-    except ValueError:
-        return text  # the adapter refuses plain text, and still records a forbidden action
+        return parse_json(text, "--args", InvalidRequest)
+    except InvalidRequest:
+        if any(spec["name"] == tool for spec in TOOL_SPECS):
+            raise
+        return text  # a tool that agents may not use is still denied and logged
 
 
 def _above_zero(text: str) -> int:
@@ -67,10 +71,7 @@ def _question(args: argparse.Namespace) -> tuple[str, dict]:
     case = load_case_file(args.case_file) if getattr(args, "case_file", None) else None
     fields = case if isinstance(case, dict) else {}  # ingest refuses any other shape, after the question passed its gate
     if args.question_json:
-        try:
-            question = json.loads(args.question_json)
-        except ValueError as exc:
-            raise InvalidRequest(f"--question-json is not valid JSON: {exc}") from exc
+        question = parse_json(args.question_json, "--question-json", InvalidRequest)
     elif case and args.question_id:
         questions = fields.get("questions")
         if not isinstance(questions, list) or not all(isinstance(q, dict) and "question_id" in q for q in questions):
@@ -208,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 - over the limit b
             return 0 if result["ok"] else 6
         else:  # agent-call
             adapter = AgentToolAdapter(svc, Principal(kind="agent", actor_id=args.agent_id))
-            result = adapter.call(args.tool, _arguments(args.args))
+            result = adapter.call(args.tool, _arguments(args.tool, args.args))
             print(json.dumps(result, indent=2, sort_keys=True))
             return 0 if result["ok"] else 3 if result["error"]["code"] == "denied" else 1
         print(json.dumps(result, indent=2, sort_keys=True))

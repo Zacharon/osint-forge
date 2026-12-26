@@ -311,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         feed = _read_feed(args)
         store = SQLiteOntologyStore(args.db) if args.db else PostgresOntologyStore(args.database_url)
+    except sqlite3.ProgrammingError:
+        raise  # a mistake in the code, not a bad file or database
     except (OSError, UnicodeError, json.JSONDecodeError, UsgsFeedError, OntologyError, SourceRegistryError, sqlite3.Error) as exc:
         return _refuse(exc)
     # From here on only a bad feed is a refusal. The whole feed is saved or nothing is, and other errors stay visible.

@@ -29,7 +29,7 @@ def validate_question(question: Any) -> dict[str, Any]:
     if not isinstance(question, dict):
         raise InvalidRequest("question must be an object")
     kind = question.get("kind")
-    if kind not in QUESTION_KINDS:
+    if not isinstance(kind, str) or kind not in QUESTION_KINDS:
         raise InvalidRequest(f"unsupported question kind: {kind!r}; allowed: {sorted(QUESTION_KINDS)}")
     if kind == "funds_path":
         depth = question.get("max_depth", 4)

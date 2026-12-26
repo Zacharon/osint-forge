@@ -210,6 +210,42 @@ class GovernedRunnerApprovalTests(unittest.TestCase):
             self.assertEqual(self._read_json(tmp_path / "runs" / "run_state.json")["run_id"], newer[0])
             self.assertEqual(self._read_json(first.run_state_path)["status"], "approved")
 
+    def test_a_problem_after_saving_says_so_and_stops_no_other_step(self) -> None:
+        def break_state(root: Path) -> Path:
+            path = root / "runs" / "run_state.json"
+            path.write_bytes(b"")  # what a reader sees while another run replaces the file
+            return path
+
+        def break_ledger(root: Path) -> Path:
+            path = ArtifactLedger(root).ledger_path
+            path.write_bytes(b"{")
+            return path
+
+        for damage, part in ((break_state, "the project-wide state was not updated"), (break_ledger, "the artifact ledger was not updated")):
+            with self.subTest(part), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                self._seed_schemas(tmp_path)
+                run_result = GovernedSkillRunner(tmp_path).run(FIXTURE_SKILL)
+                recorded = len(ArtifactLedger(tmp_path).read_records())
+                write_text = Path.write_text
+
+                def write_then_damage(path: Path, *args: object, damage: object = damage, root: Path = tmp_path, write: object = write_text, **kwargs: object) -> int:
+                    written = write(path, *args, **kwargs)
+                    if path.name.endswith(".execution_plan.json"):
+                        damage(root)
+                    return written
+
+                with mock.patch.object(Path, "write_text", write_then_damage), redirect_stderr(StringIO()) as error:
+                    code = main(["approve", "--run-id", run_result.run_id, "--project-root", str(tmp_path)])
+
+                self.assertEqual(code, 1)
+                self.assertIn(f"runner error: the decision was saved, but {part}", error.getvalue())
+                self.assertEqual(self._read_json(run_result.run_state_path)["status"], "approved")
+                if damage is break_state:
+                    self.assertEqual(len(ArtifactLedger(tmp_path).read_records()), recorded + 3)
+                else:
+                    self.assertEqual(self._read_json(tmp_path / "runs" / "run_state.json")["status"], "approved")
+
     def test_a_failed_write_is_not_reported_as_a_refusal(self) -> None:
         # By then the decision may be partly saved, so it must not look like nothing happened.
         with tempfile.TemporaryDirectory() as tmp:

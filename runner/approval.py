@@ -46,6 +46,10 @@ class ReviewDecisionResult:
         return payload
 
 
+class DecisionSavedError(Exception):
+    """The decision is saved and cannot be taken again, but a step after it failed."""
+
+
 class ReviewDecisionError(ValueError):
     """Raised when a review decision cannot be applied safely."""
 
@@ -166,21 +170,17 @@ class GovernedReviewPromoter:
         self._project_current_file(run_id, updated_run_state)
 
         self._write_files(files)
-        # Looked up again: another run may have become the current one while these files were written.
-        self._write_files(self._project_current_file(run_id, updated_run_state))
-        self._refresh_artifact_summary(run_state_path=run_state_path, run_state=updated_run_state)
-        try:
-            self._append_review_ledger(
-                run_id=run_id,
-                recorded_at=timestamp,
-                prior_status=prior_status,
-                decision=decision,
-                decision_id=decision_id,
-                review_decision_path=review_decision_path,
-                execution_plan_path=execution_plan_path,
-            )
-        except ArtifactLedgerError as exc:
-            raise ReviewDecisionError(f"the decision was saved, but the artifact ledger append failed: {exc}") from exc
+        self._finish(
+            run_state_path=run_state_path,
+            run_state=updated_run_state,
+            run_id=run_id,
+            recorded_at=timestamp,
+            prior_status=prior_status,
+            decision=decision,
+            decision_id=decision_id,
+            review_decision_path=review_decision_path,
+            execution_plan_path=execution_plan_path,
+        )
 
         return ReviewDecisionResult(
             run_id=run_id,
@@ -190,6 +190,22 @@ class GovernedReviewPromoter:
             execution_plan_path=execution_plan_path,
             revision_note_path=revision_note_path,
         )
+
+    def _finish(self, *, run_state_path: Path, run_state: dict[str, Any], run_id: str, **ledger_entry: Any) -> None:
+        """The decision is saved by now, so a problem is reported at the end and stops none of the other steps."""
+        problems = []
+        try:
+            # Looked up again: another run may have become the current one while the decision was written.
+            self._write_files(self._project_current_file(run_id, run_state))
+        except ReviewDecisionError as exc:
+            problems.append(f"the project-wide state was not updated: {exc}")
+        self._refresh_artifact_summary(run_state_path=run_state_path, run_state=run_state)
+        try:
+            self._append_review_ledger(run_id=run_id, **ledger_entry)
+        except ArtifactLedgerError as exc:
+            problems.append(f"the artifact ledger was not updated: {exc}")
+        if problems:
+            raise DecisionSavedError(f"the decision was saved, but {'; '.join(problems)}")
 
     def _check_ledger(self) -> None:
         try:
@@ -423,6 +439,8 @@ class GovernedReviewPromoter:
     def _read_json(self, path: Path) -> dict[str, Any]:
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            raise ReviewDecisionError(f"cannot read {path}: {exc}") from exc
         except ValueError as exc:
             raise ReviewDecisionError(f"{path} is not valid JSON: {exc}") from exc
         if not isinstance(payload, dict):

@@ -285,6 +285,8 @@ class UsgsCliTests(unittest.TestCase):
                 with self.subTest(name=name, error=type(error).__name__), mock.patch.object(target, name, side_effect=error):
                     with self.assertRaisesRegex(type(error), "bug"):
                         usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])
+        with mock.patch.object(SQLiteOntologyStore, "__init__", side_effect=sqlite3.ProgrammingError("bug")), self.assertRaisesRegex(sqlite3.ProgrammingError, "bug"):
+            usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])
 
     def test_severity_stays_between_0_and_100(self) -> None:
         for magnitude, severity in ((None, 15), (-1.0, 0), (0.0, 0), (5.0, 53), (9.5, 100), (12.0, 100), (1e308, 100)):
