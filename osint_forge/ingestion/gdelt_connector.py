@@ -3,30 +3,17 @@
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
-from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 
 from osint_forge.governance.pii_sanitizer import PIISanitizer
 from osint_forge.orchestrator.mission_store import MissionStore
+from osint_forge.provenance import stable_hash, utc_now
 
 
 class GDELTDryRunConnectorError(Exception):
     """Raised when dry-run fixture ingestion cannot proceed safely."""
-
-
-def _stable_json(value: Any) -> str:
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
-
-
-def _sha256_text(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
-def _collected_at() -> str:
-    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 class GDELTDryRunConnector:
@@ -39,7 +26,7 @@ class GDELTDryRunConnector:
 
     def __call__(self, fixture_dir: str | Path, fixture_name: str | None = None) -> dict[str, Any]:
         fixture_paths = self._fixture_paths(fixture_dir, fixture_name)
-        collected_at = _collected_at()
+        collected_at = utc_now()
         safe_records: list[dict[str, Any]] = []
         blocked_count = 0
 
@@ -134,7 +121,7 @@ class GDELTDryRunConnector:
             "location": location,
             "event_code": event_code,
         }
-        content_hash = _sha256_text(_stable_json(content_basis))
+        content_hash = stable_hash(content_basis)
         fingerprint_basis = {
             "source_name": source_name,
             "source_url": source_url,
@@ -142,7 +129,7 @@ class GDELTDryRunConnector:
             "title": title,
             "content_hash": content_hash,
         }
-        record_fingerprint = _sha256_text(_stable_json(fingerprint_basis))
+        record_fingerprint = stable_hash(fingerprint_basis)
         return {
             "id": record_fingerprint,
             "source_name": source_name,

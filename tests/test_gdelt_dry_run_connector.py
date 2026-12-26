@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from osint_forge.governance.pii_sanitizer import PIISanitizer
 from osint_forge.ingestion.gdelt_connector import GDELTDryRunConnector, GDELTDryRunConnectorError
@@ -37,6 +38,14 @@ class GDELTDryRunConnectorTests(unittest.TestCase):
             )
             self.assertNotIn("Sample Person", persisted)
             store.close()
+
+    def test_a_record_keeps_the_fingerprint_it_was_saved_under(self) -> None:
+        # Saved records are matched by these values. If they change, every old record looks new.
+        record = {"source": "Südhafen", "url": "https://x.example/ü", "date": "2026-07-01", "title": "Hafen 港", "text": 'line\nbreak "quoted"'}
+        connector = GDELTDryRunConnector("m", mock.Mock(spec=MissionStore), PIISanitizer())
+        saved = connector._normalize_record(record, "f.json", "2026-07-02T00:00:00Z")
+        self.assertEqual(saved["content_hash"], "f7df7c86ff8c1641ad8495f7054247ac7a494f05947aa30841faade5ca8954e8")
+        self.assertEqual(saved["record_fingerprint"], "6f17b36eb647d8790d54a92f3e87cf7bd40f385cc3d55bd4940e92bd7cbf993c")
 
     def test_accepted_records_are_saved_together_and_survive_a_prompt_injection_stop(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
