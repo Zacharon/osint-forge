@@ -161,16 +161,39 @@ class MainCliTests(unittest.TestCase):
         self.assertEqual((self.saved_rows(), self.saved_files()), before)
 
     def test_live_map_refuses_a_mission_that_a_dry_run_started(self) -> None:
-        self.dry_run()
-        files = self.saved_files()
+        self.complete_mission()
+        files, before = self.saved_files(), self.saved_rows()
         code, result = self.live_map("m-cli", *SAMPLE_RUN)
         self.assertEqual((code, result["status"], result["accepted_events"]), (1, "wrong_mission_type", 0))
         self.assertIn("m-cli", result["reason"])
-        rows = self.saved_rows()
-        self.assertEqual((rows["normalized_events"], rows["raw_payloads"]), ([], []))
-        self.assertEqual([row["event_type"] for row in rows["governance_events"]].count("LIVE_INGESTION_DENIED"), 1)
-        self.assertEqual(self.saved_files(), files)
-        self.complete_mission()
+        after = self.saved_rows()
+        added = after["governance_events"][len(before["governance_events"]) :]
+        self.assertEqual([row["event_type"] for row in added], ["LIVE_INGESTION_DENIED"])
+        for rows in (before, after):
+            del rows["governance_events"], rows["sqlite_sequence"]
+        self.assertEqual((after, self.saved_files()), (before, files))
+        self.assertEqual(self.run_cli("report", "--mission", "m-cli")[1]["status"], "completed")
+
+    def test_live_map_checks_the_source_and_the_flags_before_the_mission(self) -> None:
+        self.dry_run()
+        for flags, event in (
+            ((*SAMPLE_RUN, "--source", "reddit"), "LIVE_DISABLED_SOURCE_ATTEMPT"),
+            (("--live", "--confirm-live"), "LIVE_CHECKLIST_NOT_APPROVED"),
+        ):
+            with self.subTest(event=event):
+                code, result = self.live_map("m-cli", *flags)
+                self.assertEqual((code, result["status"]), (1, "governance_blocked"))
+                self.assertEqual(self.saved_rows()["governance_events"][-1]["event_type"], event)
+
+    def test_mission_commands_refuse_a_status_they_do_not_know(self) -> None:
+        store = MissionStore("forge.db")
+        store.create_mission("m-newer", "q", status="from_a_newer_version")
+        store.close()
+        for command in (("resume",), ("report",), ("dry-run", "--query", "q", "--gdelt-fixture-dir", str(FIXTURES))):
+            with self.subTest(command=command[0]):
+                code, result = self.run_cli(*command, "--mission", "m-newer")
+                self.assertEqual((code, result["status"]), (1, "wrong_mission_type"))
+                self.assertIn("from_a_newer_version", result["reason"])
 
     def test_live_map_can_run_again_on_its_own_mission(self) -> None:
         for accepted in (1, 0):

@@ -22,8 +22,8 @@ from osint_forge.ingestion.live_pipeline import (
 from osint_forge.ingestion.registry_inference import DirectoryHub, SourceDiscoveryEngine, SourceDiscoveryError, SourceGraphSnapshot
 from osint_forge.ingestion.source_registry import SourceRegistry, SourceRegistryError
 from osint_forge.input_files import read_json, read_text
-from osint_forge.orchestrator.mission_store import LIVE_MISSION_STATUS, MissionStore, StoreOpenError
-from osint_forge.orchestrator.mission_supervisor import MissionSupervisor, WrongMissionTypeError, run_dry_run_mission
+from osint_forge.orchestrator.mission_store import LIVE_MISSION_STATUS, MissionStore, StoreOpenError, WrongMissionTypeError
+from osint_forge.orchestrator.mission_supervisor import MissionSupervisor, run_dry_run_mission
 
 # A run that was refused or could not finish exits 1, so a script can tell.
 REFUSED_STATUSES = {
@@ -89,10 +89,6 @@ def _live_map(args: argparse.Namespace, workspace: Path) -> dict[str, Any]:
     store = MissionStore(args.db)
     try:
         store.create_mission(args.mission, args.query, status=LIVE_MISSION_STATUS)
-        if store.mission_status(args.mission) != LIVE_MISSION_STATUS:
-            refusal = WrongMissionTypeError(f"a dry run started mission {args.mission}; use another mission id for live-map")
-            store.log_event(args.mission, "LIVE_INGESTION_DENIED", {"source_id": args.source, "reason": str(refusal)})
-            return _live_refusal(args, "wrong_mission_type", refusal)
         fetcher = load_fixture_fetcher(args.gdelt_live_fixture) if args.gdelt_live_fixture else None
         service = LiveMapIngestionService(
             store=store,
@@ -113,6 +109,8 @@ def _live_map(args: argparse.Namespace, workspace: Path) -> dict[str, Any]:
         return asyncio.run(service.run_gdelt(request, fetcher=fetcher)).to_dict()
     except LiveIngestionDenied as exc:
         return _live_refusal(args, "governance_blocked", exc)
+    except WrongMissionTypeError as exc:
+        return _live_refusal(args, "wrong_mission_type", exc)
     except AdapterError as exc:
         return _live_refusal(args, "source_error", exc)
     finally:

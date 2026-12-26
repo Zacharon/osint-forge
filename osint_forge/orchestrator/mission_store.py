@@ -28,6 +28,10 @@ class StoreOpenError(sqlite3.DatabaseError):
     """The given path cannot be used as a mission database. Raised before any mission work starts."""
 
 
+class WrongMissionTypeError(Exception):
+    """A dry run and live-map asked for the same mission id. Its report would misstate which data it holds."""
+
+
 @dataclass(frozen=True)
 class ResumeBundle:
     mission: dict[str, Any]

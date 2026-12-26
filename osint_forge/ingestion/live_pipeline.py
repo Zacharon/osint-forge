@@ -19,7 +19,7 @@ from osint_forge.ingestion.live_adapters import (
     RetryPolicy,
 )
 from osint_forge.ingestion.source_registry import SourceRegistry, SourceRegistryError
-from osint_forge.orchestrator.mission_store import MissionStore
+from osint_forge.orchestrator.mission_store import LIVE_MISSION_STATUS, MissionStore, WrongMissionTypeError
 from osint_forge.orchestrator.workspace_jail import WorkspaceJail
 from osint_forge.provenance import stable_hash, utc_now
 
@@ -357,6 +357,16 @@ class LiveMapIngestionService:
                 {"source_id": request.source_id, "reason": reason},
             )
             raise LiveIngestionDenied(reason)
+
+        mission_status = self.store.mission_status(request.mission_id)
+        if mission_status != LIVE_MISSION_STATUS:
+            reason = f"mission {request.mission_id} is not a live-map mission (saved status: {mission_status!r}); use another mission id"
+            self.store.log_event(
+                request.mission_id,
+                "LIVE_INGESTION_DENIED",
+                {"source_id": request.source_id, "live": request.live, "confirm_live": request.confirm_live, "reason": reason},
+            )
+            raise WrongMissionTypeError(reason)
 
         self.store.log_event(
             request.mission_id,
