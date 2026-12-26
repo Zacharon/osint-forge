@@ -20,6 +20,10 @@ def sha256_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
+# A mission live-map started keeps this status. The mission supervisor never uses it.
+LIVE_MISSION_STATUS = "live_ingestion"
+
+
 class StoreOpenError(sqlite3.DatabaseError):
     """The given path cannot be used as a mission database. Raised before any mission work starts."""
 
@@ -235,6 +239,10 @@ class MissionStore:
     def mission_exists(self, mission_id: str) -> bool:
         row = self.conn.execute("SELECT 1 FROM missions WHERE mission_id = ? LIMIT 1", (mission_id,)).fetchone()
         return row is not None
+
+    def mission_status(self, mission_id: str) -> str | None:
+        row = self.conn.execute("SELECT status FROM missions WHERE mission_id = ?", (mission_id,)).fetchone()
+        return row["status"] if row else None
 
     def create_mission(self, mission_id: str, user_query: str, status: str = "running") -> None:
         now = time.time()

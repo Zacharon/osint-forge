@@ -1,7 +1,7 @@
 """Bad input must end in a short refusal and a non-zero exit code, never a Python traceback.
 
 Every command in ``[project.scripts]`` needs cases here, so a new command cannot skip the rule.
-Blind spots: only the inputs listed below are tried, a known traceback may change its cause unseen, nothing touches the network or PostgreSQL, and
+Blind spots: only the inputs listed below are tried, nothing touches the network or PostgreSQL, and
 commands run inside this process, where an exception leaving ``main`` is what a user sees as a traceback.
 """
 
@@ -132,16 +132,6 @@ CASES: dict[str, dict[str, list[str]]] = {
     },
 }
 
-# Cases that still end in a traceback. Remove an entry when its command is fixed. Never add one.
-KNOWN_TRACEBACKS: dict[str, set[str]] = {
-    "osint-forge": {
-        "dry-run: mission made by live-map",
-        "report: mission made by live-map",
-        "resume: mission made by live-map",
-    },
-}
-KNOWN_TRACEBACK_LIMIT = 3
-
 
 def load(target: str) -> Callable[[list[str]], object]:
     module, _, name = target.partition(":")
@@ -201,21 +191,11 @@ class CommandRefusalTests(unittest.TestCase):
         self.assertEqual([name for name, cases in CASES.items() if not cases], [])
 
     def test_bad_input_is_refused_without_a_traceback(self) -> None:
-        found: dict[str, set[str]] = {}
         for name, target in self.commands().items():
             command = load(target)
             for case, arguments in CASES[name].items():
-                result = outcome(command, arguments)
-                if result == "traceback":
-                    found.setdefault(name, set()).add(case)
-                else:
-                    with self.subTest(command=name, case=case):
-                        self.assertEqual(result, "refused")
-        self.maxDiff = None
-        self.assertEqual(found, KNOWN_TRACEBACKS, "fix a new traceback; delete an entry that no longer applies")
-
-    def test_the_list_of_known_tracebacks_only_shrinks(self) -> None:
-        self.assertEqual(sum(map(len, KNOWN_TRACEBACKS.values())), KNOWN_TRACEBACK_LIMIT, "lower the limit with the list, never raise it")
+                with self.subTest(command=name, case=case):
+                    self.assertEqual(outcome(command, arguments), "refused")
 
     def test_outcomes_are_told_apart(self) -> None:
         def crash(_: list[str]) -> None:

@@ -133,7 +133,7 @@ Mission commands print JSON. When Forge refuses a run, for example because a fil
 
 ## Live GDELT collection
 
-Complete [PRE_INGESTION_CHECKLIST.md](PRE_INGESTION_CHECKLIST.md) first. All three flags are required:
+Complete [PRE_INGESTION_CHECKLIST.md](PRE_INGESTION_CHECKLIST.md) first. All three flags are required, and the mission id must not belong to a dry run:
 
 ```powershell
 python -m osint_forge.main --db .\osint_forge.db live-map --mission m-live-001 --query "port delays" --source gdelt --live --confirm-live --checklist-approved --max-records 25

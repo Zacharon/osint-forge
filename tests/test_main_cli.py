@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from osint_forge.main import main
 from osint_forge.orchestrator.mission_store import MissionStore
@@ -15,10 +16,14 @@ from osint_forge.review.review_cli import main as review_main
 
 
 FIXTURES = Path(__file__).parent / "fixtures" / "gdelt"
+LIVE_SAMPLE = Path(__file__).parent / "fixtures" / "live" / "gdelt_live_map_events.json"
+REGISTRY = Path(__file__).resolve().parents[1] / "config" / "source_registry.json"
 SAT_ARTIFACTS = (
     "output/sat/ach-evidence-matrix.md",
     "output/sat/devil-advocate-counterarguments.md",
 )
+
+SAMPLE_RUN = ("--live", "--confirm-live", "--checklist-approved", "--gdelt-live-fixture", str(LIVE_SAMPLE))
 
 
 class MainCliTests(unittest.TestCase):
@@ -47,6 +52,23 @@ class MainCliTests(unittest.TestCase):
             self.assertEqual(code, 0)
         code, result = self.run_cli("report", "--mission", "m-cli")
         self.assertEqual((code, result["status"]), (0, "completed"))
+
+    def live_map(self, mission: str, *flags: str) -> tuple[int, dict]:
+        """Never reaches the network: without the sample file the run is refused, and with it nothing is fetched."""
+        with mock.patch("osint_forge.ingestion.live_pipeline.GDELTDocFetcher", side_effect=AssertionError("network fetch")):
+            return self.run_cli("live-map", "--mission", mission, "--query", "port delays", "--source-registry", str(REGISTRY), *flags)
+
+    def saved_rows(self) -> dict[str, list[dict]]:
+        store = MissionStore("forge.db")
+        try:
+            tables = [row["name"] for row in store.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+            return {name: [dict(row) for row in store.conn.execute(f"SELECT * FROM {name}")] for name in tables}  # noqa: S608 - names from the database itself
+        finally:
+            store.close()
+
+    @staticmethod
+    def saved_files() -> dict[str, bytes]:
+        return {path.as_posix(): path.read_bytes() for path in Path("workspace").rglob("*") if path.is_file()}
 
     def stored_status(self) -> str:
         store = MissionStore("forge.db")
@@ -123,11 +145,38 @@ class MainCliTests(unittest.TestCase):
         )
 
     def test_live_run_without_flags_is_refused_with_exit_1(self) -> None:
-        registry = Path(__file__).resolve().parents[1] / "config" / "source_registry.json"
-        code, result = self.run_cli(
-            "live-map", "--mission", "m-live", "--query", "port delays", "--source-registry", str(registry)
-        )
+        code, result = self.live_map("m-live")
         self.assertEqual((code, result["status"]), (1, "governance_blocked"))
+
+    def test_mission_commands_refuse_a_mission_that_live_map_started(self) -> None:
+        self.live_map("m-refused")
+        self.assertEqual(self.live_map("m-loaded", *SAMPLE_RUN)[1]["accepted_events"], 1)
+        before = self.saved_rows(), self.saved_files()
+        for mission in ("m-refused", "m-loaded"):
+            for command in (("resume",), ("report",), ("dry-run", "--query", "q", "--gdelt-fixture-dir", str(FIXTURES))):
+                with self.subTest(mission=mission, command=command[0]):
+                    code, result = self.run_cli(*command, "--mission", mission)
+                    self.assertEqual((code, result["status"]), (1, "wrong_mission_type"))
+                    self.assertIn(mission, result["reason"])
+        self.assertEqual((self.saved_rows(), self.saved_files()), before)
+
+    def test_live_map_refuses_a_mission_that_a_dry_run_started(self) -> None:
+        self.dry_run()
+        files = self.saved_files()
+        code, result = self.live_map("m-cli", *SAMPLE_RUN)
+        self.assertEqual((code, result["status"], result["accepted_events"]), (1, "wrong_mission_type", 0))
+        self.assertIn("m-cli", result["reason"])
+        rows = self.saved_rows()
+        self.assertEqual((rows["normalized_events"], rows["raw_payloads"]), ([], []))
+        self.assertEqual([row["event_type"] for row in rows["governance_events"]].count("LIVE_INGESTION_DENIED"), 1)
+        self.assertEqual(self.saved_files(), files)
+        self.complete_mission()
+
+    def test_live_map_can_run_again_on_its_own_mission(self) -> None:
+        for accepted in (1, 0):
+            code, result = self.live_map("m-live", *SAMPLE_RUN)
+            self.assertEqual((code, result["status"], result["accepted_events"]), (0, "completed", accepted))
+        self.assertEqual(len(self.saved_rows()["normalized_events"]), 1)
 
     def test_live_run_with_a_broken_registry_starts_no_mission(self) -> None:
         Path("broken.json").write_text("{", encoding="utf-8")
