@@ -1,0 +1,65 @@
+#!/bin/sh
+# Runs the lint and dashboard checks CI runs, so they fail here first (about 5 seconds).
+# The shared hook in Workspace/_system/git-hooks calls this file, then runs the Python tests.
+# Blind spots: it checks the files on disk, not the commit being pushed, and --no-verify skips it.
+
+refused() {
+  echo "OSINT Forge pre-push: $1" >&2
+  exit 1
+}
+
+# Git sends one line per branch: local ref, local commit, remote ref, remote commit.
+# A local commit of zeros deletes the remote branch, which pushes no code.
+if [ ! -t 0 ]; then
+  pushes="" deletions=""
+  while read -r _ commit _; do
+    case $commit in
+      "") ;;
+      *[!0]*) pushes=1 ;;
+      *) deletions=1 ;;
+    esac
+  done
+  [ -n "$deletions" ] && [ -z "$pushes" ] && exit 0
+fi
+
+# CI owns the ruff version. uvx and pipx may download it.
+version=""
+while read -r line; do
+  case $line in
+    *ruff==[0-9]*)
+      version=${line#*ruff==}
+      version=${version%%[!0-9.]*}
+      break
+      ;;
+  esac
+done <.github/workflows/ci.yml
+[ -n "$version" ] || refused "found no ruff version in .github/workflows/ci.yml"
+
+lint=""
+for candidate in "ruff" "python -m ruff" "python3 -m ruff" "uvx ruff@$version" "pipx run --spec ruff==$version ruff"; do
+  # shellcheck disable=SC2086 # the words are a command and its arguments
+  case $($candidate --version 2>/dev/null) in
+    "ruff $version" | "ruff $version"[!0-9.]*)
+      lint=$candidate
+      break
+      ;;
+  esac
+done
+[ -n "$lint" ] || refused "ruff $version is missing. Install it with: python -m pip install ruff==$version"
+command -v node >/dev/null 2>&1 || refused "node is missing, so the dashboard test cannot run"
+
+# Both tools succeed when they find nothing to check. pyproject.toml alone also counts as a file for ruff.
+python=""
+while read -r file; do
+  case $file in *.py | *.py?) python=1 ;; esac # Windows can add a carriage return
+done <<FILES
+$($lint check --show-files . 2>/dev/null)
+FILES
+[ -n "$python" ] || refused "ruff found no Python files to check"
+# shellcheck disable=SC2086
+report=$($lint check . 2>&1) || { echo "$report" >&2; refused "ruff check failed"; }
+report=$(FORCE_COLOR=0 node tests/test_dashboard_presentation.cjs 2>&1) || { echo "$report" >&2; refused "the dashboard test failed"; }
+newline='
+'
+# Node's summary line starts with one of these signs. The name of a skipped test can hold the same words, but not at the start.
+case $newline$report in *"${newline}ℹ pass "[1-9]* | *"$newline# pass "[1-9]*) ;; *) refused "no dashboard test ran" ;; esac

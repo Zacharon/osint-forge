@@ -8,7 +8,6 @@ any ingestion adapter can use them.
 
 from __future__ import annotations
 
-import json
 import re
 import urllib.parse
 import urllib.request
@@ -168,8 +167,14 @@ class SourceGraphSnapshot:
             "registry_entries": [item.to_disabled_source_registry_entry() for item in self.proposals],
         }
 
-    def to_json(self) -> str:
-        return json.dumps(self.to_dict(), indent=2, sort_keys=True)
+    @classmethod
+    def from_saved(cls, hub: DirectoryHub, data: dict[str, Any]) -> SourceGraphSnapshot:
+        """Rebuild the links of a snapshot saved as JSON, so it can be compared. Each needs only a ``url``."""
+        links = [
+            ExtractedSourceLink(title="", url=str(item["url"]), hub_id=hub.hub_id, hub_url=hub.url, category=str(item.get("category") or ""))
+            for item in data.get("links", [])
+        ]
+        return cls(hub=hub, captured_at=str(data.get("captured_at") or ""), links=links, proposals=[])
 
 
 @dataclass(frozen=True)

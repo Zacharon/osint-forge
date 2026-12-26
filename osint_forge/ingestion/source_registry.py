@@ -159,7 +159,7 @@ class SourceRegistry:
     def load(cls, path: str | Path | None = None) -> SourceRegistry:
         registry_path = Path(path) if path else Path("config") / "source_registry.json"
         data = json.loads(registry_path.read_text(encoding="utf-8"))
-        sources = data.get("sources")
+        sources = data.get("sources") if isinstance(data, dict) else None
         if not isinstance(sources, list):
             raise SourceRegistryError("source registry must contain a sources list")
         return cls([SourceRegistryEntry.from_dict(dict(item)) for item in sources])
@@ -171,6 +171,7 @@ class SourceRegistry:
         return entry
 
     def assert_live_allowed(self, source_id: str, *, explicit_live: bool, confirm_live: bool) -> SourceRegistryEntry:
+        """Both flags are needed for every source, whatever its approval settings say."""
         entry = self.get(source_id)
         if not explicit_live:
             raise SourceRegistryError("live ingestion requires --live")
@@ -178,12 +179,6 @@ class SourceRegistry:
             raise SourceRegistryError("live ingestion requires --confirm-live")
         if not entry.enabled or not entry.live_capable:
             raise SourceRegistryError(f"{source_id} is disabled in the source registry")
-        if entry.operator_approval_required and not confirm_live:
-            raise SourceRegistryError("source requires explicit operator approval")
-        if not entry.live_enabled_default and not (explicit_live and confirm_live):
-            raise SourceRegistryError(
-                f"{source_id} is disabled by default; operator approval and an injected client are required"
-            )
         return entry
 
     def list_sources(self) -> list[dict[str, Any]]:

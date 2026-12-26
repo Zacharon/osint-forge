@@ -66,11 +66,9 @@ class GovernedSkillRunner:
             raise RunnerError(f"Project root does not exist or is not accessible: {project_root}") from exc
         if not self.project_root.is_dir():
             raise RunnerError(f"Project root must be a directory: {self.project_root}")
-        self.runner_root = self.project_root / "runner"
         self.schemas_root = self.project_root / "schemas"
         self.runs_root = self.project_root / "runs"
         self.memory_root = self.project_root / "memory_checkpoints"
-        self.docs_root = self.project_root / "docs"
         self.provider = provider or MockLLMProvider()
         self.ledger = ArtifactLedger(self.project_root)
 

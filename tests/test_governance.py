@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from osint_forge.governance.cost_budgeting import BudgetExceededError, BudgetTracker
 from osint_forge.governance.pii_sanitizer import PIISanitizer
 from osint_forge.governance.sat_preconditions import ReportPreconditionError
 from osint_forge.governance.schema_validator import CaseFileManifest, FieldSpec, HandoffSchema, SchemaDriftError
@@ -115,6 +116,21 @@ class GovernanceTests(unittest.TestCase):
                 resumed.resume()
             self.assertEqual(resumed.context.status, MissionStatus.RESUME_BLOCKED_HASH_MISMATCH)
             resumed.store.close()
+
+    def test_a_budget_saved_with_the_removed_agent_limit_still_loads(self) -> None:
+        saved = {
+            "used_tokens": 9,
+            "used_steps": 3,
+            "agent_usage": {"collector": 9},
+            "config": {"mission_total_tokens": 100, "mission_total_steps": 5, "per_agent_token_limit": {"collector": 1}},
+        }
+        budget = BudgetTracker.from_snapshot(saved)
+        self.assertEqual(budget.remaining(), {"tokens_left": 91, "steps_left": 2})
+        self.assertEqual(budget.agent_usage, {"collector": 9})
+        self.assertEqual(budget.snapshot()["config"], {"mission_total_tokens": 100, "mission_total_steps": 5})
+        with self.assertRaises(BudgetExceededError):
+            for _ in range(3):
+                budget.record("collector")
 
 
 if __name__ == "__main__":

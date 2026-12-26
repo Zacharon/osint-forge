@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 from runner.approval import GovernedReviewPromoter, ReviewDecisionError
 from runner.cli import main
@@ -157,6 +158,139 @@ class GovernedRunnerApprovalTests(unittest.TestCase):
             run_state = self._read_json(run_result.run_state_path)
             self.assertEqual(run_state["status"], "changes_requested")
             self.assertEqual([item["decision"] for item in run_state["review_history"]], ["changes_requested"])
+
+    def test_a_refused_decision_leaves_no_files_behind(self) -> None:
+        def drop_summary(root: Path, run_state: Path) -> None:
+            state = self._read_json(run_state)
+            del state["summary"]
+            run_state.write_text(json.dumps(state), encoding="utf-8")
+
+        def break_project_state(root: Path, run_state: Path) -> None:
+            (root / "runs" / "run_state.json").write_text("{", encoding="utf-8")
+
+        def break_ledger(root: Path, run_state: Path) -> None:
+            ArtifactLedger(root).ledger_path.write_text("{", encoding="utf-8")
+
+        def drop_plan_schema(root: Path, run_state: Path) -> None:
+            (root / "schemas" / "execution_plan.schema.json").unlink()
+
+        for name, damage in (("run state", drop_summary), ("project state", break_project_state), ("ledger", break_ledger), ("plan schema", drop_plan_schema)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                self._seed_schemas(tmp_path)
+                run_result = GovernedSkillRunner(tmp_path).run(FIXTURE_SKILL)
+                damage(tmp_path, run_result.run_state_path)
+                before = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+
+                with redirect_stderr(StringIO()) as error:
+                    code = main(["approve", "--run-id", run_result.run_id, "--project-root", str(tmp_path)])
+
+                self.assertEqual(code, 2)
+                self.assertTrue(error.getvalue().startswith("runner error: "), error.getvalue())
+                self.assertEqual({path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}, before)
+
+    def test_a_run_that_starts_during_an_approval_stays_the_current_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            self._seed_schemas(tmp_path)
+            runner = GovernedSkillRunner(tmp_path)
+            first = runner.run(FIXTURE_SKILL)
+            write_text = Path.write_text
+            newer = []
+
+            def write_and_start_a_run(path: Path, *args: object, **kwargs: object) -> int:
+                written = write_text(path, *args, **kwargs)
+                if path.name.endswith(".execution_plan.json") and not newer:
+                    newer.append(runner.run(FIXTURE_SKILL).run_id)
+                return written
+
+            with mock.patch.object(Path, "write_text", write_and_start_a_run):
+                GovernedReviewPromoter(tmp_path).decide(first.run_id, decision="approved", reviewer="unit-test")
+
+            self.assertEqual(self._read_json(tmp_path / "runs" / "run_state.json")["run_id"], newer[0])
+            self.assertEqual(self._read_json(first.run_state_path)["status"], "approved")
+
+    def test_a_problem_after_saving_says_so_and_stops_no_other_step(self) -> None:
+        def break_state(root: Path) -> Path:
+            path = root / "runs" / "run_state.json"
+            path.write_bytes(b"")  # what a reader sees while another run replaces the file
+            return path
+
+        def break_ledger(root: Path) -> Path:
+            path = ArtifactLedger(root).ledger_path
+            path.write_bytes(b"{")
+            return path
+
+        def block_state(root: Path) -> Path:
+            path = root / "runs" / "run_state.json"
+            path.unlink()
+            path.mkdir()
+            return path
+
+        def block_summary(root: Path) -> Path:
+            path = next((root / "runs").glob("*/artifact_summary.md"))
+            path.unlink()
+            path.mkdir()
+            return path
+
+        def misname_summary(root: Path) -> Path:
+            path = next((root / "runs").glob("*/artifact_summary.md"))
+            refresh = GovernedReviewPromoter._refresh_artifact_summary
+
+            def with_a_bad_name(promoter: GovernedReviewPromoter, *, run_state_path: Path, run_state: dict) -> None:
+                refresh(promoter, run_state_path=run_state_path, run_state={**run_state, "artifact_summary_path": "a\0b"})
+
+            patch = mock.patch.object(GovernedReviewPromoter, "_refresh_artifact_summary", with_a_bad_name)
+            patch.start()
+            self.addCleanup(patch.stop)
+            return path
+
+        for damage, part in (
+            (break_state, "the project-wide state was not updated"),
+            (block_state, "the project-wide state was not updated"),
+            (block_summary, "the artifact summary was not updated"),
+            (break_ledger, "the artifact ledger was not updated"),
+            (misname_summary, "the artifact summary was not updated"),
+        ):
+            with self.subTest(damage.__name__), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                self._seed_schemas(tmp_path)
+                run_result = GovernedSkillRunner(tmp_path).run(FIXTURE_SKILL)
+                recorded = len(ArtifactLedger(tmp_path).read_records())
+                write_text = Path.write_text
+
+                def write_then_damage(path: Path, *args: object, damage: object = damage, root: Path = tmp_path, write: object = write_text, **kwargs: object) -> int:
+                    written = write(path, *args, **kwargs)
+                    if path.name == "run_state.json" and path.parent.name != "runs":  # the last file of the decision itself
+                        damage(root)
+                    return written
+
+                with mock.patch.object(Path, "write_text", write_then_damage), redirect_stderr(StringIO()) as error:
+                    code = main(["approve", "--run-id", run_result.run_id, "--project-root", str(tmp_path)])
+
+                self.assertEqual(code, 1)
+                self.assertIn(f"runner error: the decision was saved, but {part}", error.getvalue())
+                self.assertEqual(self._read_json(run_result.run_state_path)["status"], "approved")
+                if damage is not break_ledger:
+                    self.assertEqual(len(ArtifactLedger(tmp_path).read_records()), recorded + 3)
+                if damage not in (break_state, block_state):
+                    self.assertEqual(self._read_json(tmp_path / "runs" / "run_state.json")["status"], "approved")
+
+    def test_a_failed_write_is_not_reported_as_a_refusal(self) -> None:
+        # By then the decision may be partly saved, so it must not look like nothing happened.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            self._seed_schemas(tmp_path)
+            run_result = GovernedSkillRunner(tmp_path).run(FIXTURE_SKILL)
+            write_text = Path.write_text
+
+            def fail_on_the_decision(path: Path, *args: object, **kwargs: object) -> int:
+                if path.name.endswith(".review_decision.json"):
+                    raise OSError("disk full")
+                return write_text(path, *args, **kwargs)
+
+            with mock.patch.object(Path, "write_text", fail_on_the_decision), self.assertRaisesRegex(OSError, "disk full"):
+                main(["approve", "--run-id", run_result.run_id, "--project-root", str(tmp_path)])
 
     def test_run_id_path_traversal_is_rejected_before_lookup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

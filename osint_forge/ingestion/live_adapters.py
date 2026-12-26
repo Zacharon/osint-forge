@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -634,7 +633,3 @@ def _clean_public_handle(value: Any) -> str | None:
     if not text:
         return None
     return text if text.startswith("@") else f"@{text}"
-
-
-def normalized_event_json(event: NormalizedOSINTEvent) -> str:
-    return json.dumps(event.to_dict(), sort_keys=True, ensure_ascii=False)

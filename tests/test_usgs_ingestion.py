@@ -1,18 +1,21 @@
 from __future__ import annotations
 
 import copy
+import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 import uuid
+from contextlib import redirect_stderr
 from datetime import datetime, UTC
 from pathlib import Path
 from unittest import mock
 
 from osint_forge.api import ForgeApi, events_feed
 from osint_forge.ingestion import usgs
-from osint_forge.ingestion.source_registry import SourceRegistry, SourceRegistryError
+from osint_forge.ingestion.source_registry import SourceRegistry
 from osint_forge.ingestion.usgs import UsgsFeedError, ingest_usgs_feed, severity_from_magnitude, usgs_source_url
 from osint_forge.ontology import SQLiteOntologyStore
 
@@ -270,10 +273,33 @@ class UsgsPersistedApiTests(unittest.TestCase):
 
 class UsgsCliTests(unittest.TestCase):
     def test_live_run_needs_registry_confirmation(self) -> None:
-        with mock.patch.object(usgs, "fetch_usgs_feed") as fetch:
-            with self.assertRaises(SourceRegistryError):
-                usgs.main(["--db", ":memory:", "--live"])
+        with mock.patch.object(usgs, "fetch_usgs_feed") as fetch, redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(usgs.main(["--db", ":memory:", "--live"]), 1)
             fetch.assert_not_called()
+        self.assertEqual(error.getvalue(), "usgs error: live ingestion requires --confirm-live\n")
+
+    def test_an_error_after_the_feed_was_read_is_not_reported_as_a_bad_feed(self) -> None:
+        # Closing comes after the feed was saved, so an error there must not look like nothing was loaded.
+        for target, name in ((usgs, "ingest_usgs_feed"), (SQLiteOntologyStore, "upsert_object"), (SQLiteOntologyStore, "close")):
+            for error in (ValueError("bug"), sqlite3.ProgrammingError("bug"), OSError("bug")):
+                with self.subTest(name=name, error=type(error).__name__), mock.patch.object(target, name, side_effect=error):
+                    with self.assertRaisesRegex(type(error), "bug"):
+                        usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])
+        with mock.patch.object(SQLiteOntologyStore, "__init__", side_effect=sqlite3.ProgrammingError("bug")), self.assertRaisesRegex(sqlite3.ProgrammingError, "bug"):
+            usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])
+
+    def test_severity_stays_between_0_and_100(self) -> None:
+        for magnitude, severity in ((None, 15), (-1.0, 0), (0.0, 0), (5.0, 53), (9.5, 100), (12.0, 100), (1e308, 100)):
+            with self.subTest(magnitude=magnitude):
+                self.assertEqual(severity_from_magnitude(magnitude), severity)
+
+    def test_a_refused_file_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.json"
+            path.write_text("{", encoding="utf-8")
+            with redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(usgs.main(["--db", ":memory:", "--file", str(path)]), 1)
+        self.assertIn(f"{path} is not valid JSON", error.getvalue())
 
     def test_registry_lists_usgs_as_live_capable_but_off_by_default(self) -> None:
         entry = SourceRegistry.load().get("usgs")
@@ -291,7 +317,7 @@ class UsgsCliTests(unittest.TestCase):
 
     def test_file_run_loads_fixture(self) -> None:
         with mock.patch("builtins.print") as printed:
-            usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])
+            self.assertEqual(usgs.main(["--db", ":memory:", "--file", str(FIXTURE)]), 0)
         self.assertEqual(json.loads(printed.call_args[0][0])["created"], 4)
 
 

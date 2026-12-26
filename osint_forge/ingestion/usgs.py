@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
+import sys
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, UTC
@@ -26,7 +28,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from osint_forge.ingestion.source_registry import SourceRegistry
+from osint_forge.ingestion.source_registry import SourceRegistry, SourceRegistryError
 from osint_forge.ontology import OntologyError, OntologyObject, OntologyStore
 from osint_forge.provenance import ProvenanceRef, stable_hash, utc_now
 
@@ -101,7 +103,7 @@ def usgs_source_url(value: Any) -> str:
 def severity_from_magnitude(magnitude: float | None) -> int:
     if magnitude is None:
         return 15
-    return max(0, min(100, round(magnitude / 9.5 * 100)))
+    return round(max(0, min(100, magnitude / 9.5 * 100)))
 
 
 def _feature_id(feature: Any) -> str | None:
@@ -280,7 +282,23 @@ def fetch_usgs_feed(url: str = USGS_FEED_URL, *, timeout: float = 30.0) -> dict[
     return json.loads(body)
 
 
-def main(argv: list[str] | None = None) -> None:
+def _read_feed(args: argparse.Namespace) -> Any:
+    if args.live:
+        SourceRegistry.load(args.registry).assert_live_allowed(SOURCE_ID, explicit_live=True, confirm_live=args.confirm_live)
+        return fetch_usgs_feed()
+    text = Path(args.file).read_text(encoding="utf-8")
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise UsgsFeedError(f"{args.file} is not valid JSON: {exc}") from exc
+
+
+def _refuse(exc: Exception) -> int:
+    print(f"usgs error: {exc}", file=sys.stderr)
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
     from osint_forge.ontology import PostgresOntologyStore, SQLiteOntologyStore
 
     parser = argparse.ArgumentParser(description="Load the USGS earthquake feed into the Forge ontology.")
@@ -294,18 +312,23 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--registry", help="Source registry path (default config/source_registry.json)")
     args = parser.parse_args(argv)
 
-    if args.live:
-        SourceRegistry.load(args.registry).assert_live_allowed(SOURCE_ID, explicit_live=True, confirm_live=args.confirm_live)
-        feed = fetch_usgs_feed()
-    else:
-        feed = json.loads(Path(args.file).read_text(encoding="utf-8"))
-    store = SQLiteOntologyStore(args.db) if args.db else PostgresOntologyStore(args.database_url)
+    try:
+        feed = _read_feed(args)
+        store = SQLiteOntologyStore(args.db) if args.db else PostgresOntologyStore(args.database_url)
+    except sqlite3.ProgrammingError:
+        raise  # a mistake in the code, not a bad file or database
+    except (OSError, UnicodeError, json.JSONDecodeError, UsgsFeedError, OntologyError, SourceRegistryError, sqlite3.Error) as exc:
+        return _refuse(exc)
+    # From here on only a bad feed is a refusal. The whole feed is saved or nothing is, and other errors stay visible.
     try:
         summary = ingest_usgs_feed(store, feed)
+    except (UsgsFeedError, OntologyError) as exc:
+        return _refuse(exc)
     finally:
         store.close()
     print(json.dumps(summary.to_dict(), indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

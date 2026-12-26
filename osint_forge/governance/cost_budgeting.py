@@ -3,10 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
-
-
-ModelTier = Literal["cheap", "balanced", "strong"]
 
 
 class BudgetExceededError(Exception):
@@ -17,12 +13,6 @@ class BudgetExceededError(Exception):
 class BudgetConfig:
     mission_total_tokens: int = 150_000
     mission_total_steps: int = 50
-    per_agent_token_limit: dict[str, int] = field(default_factory=dict)
-
-    def model_for_step(self, agent_name: str, complexity: Literal["low", "high"] = "low") -> ModelTier:
-        if complexity == "high" or agent_name in {"analysis", "devils_advocate", "sat"}:
-            return "strong"
-        return "balanced"
 
 
 @dataclass
@@ -58,7 +48,6 @@ class BudgetTracker:
             "config": {
                 "mission_total_tokens": self.config.mission_total_tokens,
                 "mission_total_steps": self.config.mission_total_steps,
-                "per_agent_token_limit": dict(self.config.per_agent_token_limit),
             },
         }
 
@@ -69,7 +58,6 @@ class BudgetTracker:
             config=BudgetConfig(
                 mission_total_tokens=int(config_data.get("mission_total_tokens", 150_000)),
                 mission_total_steps=int(config_data.get("mission_total_steps", 50)),
-                per_agent_token_limit=dict(config_data.get("per_agent_token_limit", {})),
             )
         )
         tracker.used_tokens = int(snapshot.get("used_tokens", 0))
