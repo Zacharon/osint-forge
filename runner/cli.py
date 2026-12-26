@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from runner.approval import DECISIONS, GovernedReviewPromoter, ReviewDecisionError
+from runner.approval import DECISIONS, DecisionSavedError, GovernedReviewPromoter, ReviewDecisionError
 from runner.harness import GovernedSkillRunner, RunnerError
 
 
@@ -57,5 +57,8 @@ def _approve_main(argv: list[str]) -> int:
     except ReviewDecisionError as exc:
         print(f"runner error: {exc}", file=sys.stderr)
         return 2
+    except DecisionSavedError as exc:
+        print(f"runner error: {exc}", file=sys.stderr)
+        return 1
     print(json.dumps(result.to_dict(), indent=2, sort_keys=True))
     return 0

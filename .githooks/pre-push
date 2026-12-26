@@ -49,12 +49,16 @@ done
 command -v node >/dev/null 2>&1 || refused "node is missing, so the dashboard test cannot run"
 
 # Both tools succeed when they find nothing to check. pyproject.toml alone also counts as a file for ruff.
+newline='
+'
+return=$(printf '\r')
 # shellcheck disable=SC2086
-case $($lint check --show-files . 2>/dev/null) in
-  *.py | *.py[!a-z]*) ;;
+case $($lint check --show-files . 2>/dev/null)$newline in
+  *".py$newline"* | *".py$return$newline"*) ;;
   *) refused "ruff found no Python files to check" ;;
 esac
 # shellcheck disable=SC2086
 report=$($lint check . 2>&1) || { echo "$report" >&2; refused "ruff check failed"; }
 report=$(node tests/test_dashboard_presentation.cjs 2>&1) || { echo "$report" >&2; refused "the dashboard test failed"; }
-case $report in *"pass "[1-9]*) ;; *) refused "no dashboard test ran" ;; esac
+# Node's summary line starts with one of these signs. A test name can also contain "pass 1".
+case $report in *"ℹ pass "[1-9]* | *"# pass "[1-9]*) ;; *) refused "no dashboard test ran" ;; esac
