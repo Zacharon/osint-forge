@@ -1,7 +1,7 @@
 """Bad input must end in a short refusal and a non-zero exit code, never a Python traceback.
 
 Every command in ``[project.scripts]`` needs cases here, so a new command cannot skip the rule.
-Blind spots: only the inputs listed below are tried, nothing touches the network or PostgreSQL, and
+Blind spots: only the inputs listed below are tried, a known traceback may change its cause unseen, nothing touches the network or PostgreSQL, and
 commands run inside this process, where an exception leaving ``main`` is what a user sees as a traceback.
 """
 

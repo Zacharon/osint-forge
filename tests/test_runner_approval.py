@@ -185,6 +185,17 @@ class GovernedRunnerApprovalTests(unittest.TestCase):
                 self.assertTrue(error.getvalue().startswith("runner error: "), error.getvalue())
                 self.assertEqual({path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}, before)
 
+    def test_a_failed_write_is_not_reported_as_a_refusal(self) -> None:
+        # By then the decision may be partly saved, so it must not look like nothing happened.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            self._seed_schemas(tmp_path)
+            run_result = GovernedSkillRunner(tmp_path).run(FIXTURE_SKILL)
+            run_result.artifact_summary_path.unlink()
+            run_result.artifact_summary_path.mkdir()
+            with self.assertRaises(OSError):
+                main(["approve", "--run-id", run_result.run_id, "--project-root", str(tmp_path)])
+
     def test_run_id_path_traversal_is_rejected_before_lookup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

@@ -314,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
             summary = ingest_usgs_feed(store, feed)
         finally:
             store.close()
-    except (OSError, ValueError, SourceRegistryError, sqlite3.Error) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError, UsgsFeedError, OntologyError, SourceRegistryError, sqlite3.Error) as exc:
         print(f"usgs error: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(summary.to_dict(), indent=2))

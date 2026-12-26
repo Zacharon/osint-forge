@@ -277,6 +277,10 @@ class UsgsCliTests(unittest.TestCase):
             fetch.assert_not_called()
         self.assertEqual(error.getvalue(), "usgs error: live ingestion requires --confirm-live\n")
 
+    def test_a_programming_error_is_not_reported_as_a_bad_feed(self) -> None:
+        with mock.patch.object(usgs, "ingest_usgs_feed", side_effect=ValueError("bug")), self.assertRaisesRegex(ValueError, "bug"):
+            usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])
+
     def test_a_refused_file_is_named(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.json"

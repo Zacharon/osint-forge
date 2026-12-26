@@ -55,7 +55,10 @@ class GovernedReviewPromoter:
         self.project_root = Path(project_root)
         self.schemas_root = self.project_root / "schemas"
         self.runs_root = self.project_root / "runs"
-        self.ledger = ArtifactLedger(self.project_root)
+        try:
+            self.ledger = ArtifactLedger(self.project_root)
+        except OSError as exc:
+            raise ReviewDecisionError(f"project root does not exist or is not accessible: {project_root}") from exc
 
     def decide(
         self,
@@ -126,7 +129,7 @@ class GovernedReviewPromoter:
 
         self._validate_payload("review_decision.schema.json", review_decision_payload)
 
-        # Nothing is written until every check has passed, so a refused decision leaves no files behind.
+        # Files are written only after every check in this method. The ledger is checked last, when it is appended to.
         files: list[tuple[Path, str]] = []
         if execution_plan_path:
             execution_plan_payload = self._build_execution_plan(
