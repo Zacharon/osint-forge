@@ -78,6 +78,8 @@ class AgentToolAdapter:
         self.principal = principal
 
     def call(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+        if not isinstance(args or {}, dict):
+            return {"ok": False, "error": {"code": "invalid_request", "message": "arguments must be an object"}}
         args = dict(args or {})
         try:
             if name not in _NAMES:

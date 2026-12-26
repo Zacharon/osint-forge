@@ -81,6 +81,10 @@ class NotFound(InvestigationError):
     code = "not_found"
 
 
+class DatabaseUnavailable(InvestigationError):
+    code = "database_error"
+
+
 class TransientToolError(InvestigationError):
     """A step failure worth retrying (timeouts, locked resources)."""
 

@@ -170,9 +170,12 @@ class SourceGraphSnapshot:
     @classmethod
     def from_saved(cls, hub: DirectoryHub, data: dict[str, Any]) -> SourceGraphSnapshot:
         """Rebuild the links of a snapshot saved as JSON, so it can be compared. Each needs only a ``url``."""
+        saved = data.get("links", []) if isinstance(data, dict) else None
+        if not isinstance(saved, list) or not all(isinstance(item, dict) and "url" in item for item in saved):
+            raise SourceDiscoveryError("a saved snapshot must be an object with a list of links, each with a url")
         links = [
             ExtractedSourceLink(title="", url=str(item["url"]), hub_id=hub.hub_id, hub_url=hub.url, category=str(item.get("category") or ""))
-            for item in data.get("links", [])
+            for item in saved
         ]
         return cls(hub=hub, captured_at=str(data.get("captured_at") or ""), links=links, proposals=[])
 
@@ -197,12 +200,19 @@ class SourceDiscoveryError(Exception):
 
 class SourceDiscoveryEngine:
     def discover_from_html(self, hub: DirectoryHub, html: str, *, captured_at: str | None = None) -> SourceGraphSnapshot:
-        links = extract_links_from_html(html, hub=hub, skip_same_host=hub.kind != "github_list")
+        try:
+            links = extract_links_from_html(html, hub=hub, skip_same_host=hub.kind != "github_list")
+        except ValueError as exc:  # urllib cannot split an address such as https://[bad/
+            raise SourceDiscoveryError(f"the page or its hub has a web address that cannot be read: {exc}") from exc
         proposals = infer_registry_proposals(links)
         return SourceGraphSnapshot(hub=hub, captured_at=captured_at or date.today().isoformat(), links=links, proposals=proposals)
 
     def discover_from_url(self, hub: DirectoryHub, *, timeout_seconds: float = 10.0) -> SourceGraphSnapshot:
-        if urllib.parse.urlsplit(hub.url).scheme not in {"http", "https"}:
+        try:
+            scheme = urllib.parse.urlsplit(hub.url).scheme
+        except ValueError:
+            scheme = ""
+        if scheme not in {"http", "https"}:
             raise SourceDiscoveryError(f"source discovery hub must be an http(s) URL: {hub.url}")
         request = urllib.request.Request(hub.url, headers={"User-Agent": "OSINT-Forge-SourceDiscovery/1.0"})  # noqa: S310 - scheme checked above
         try:

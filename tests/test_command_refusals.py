@@ -13,6 +13,7 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import tempfile
 import tomllib
 import unittest
@@ -34,11 +35,13 @@ MODULE_COMMANDS = {
 
 LIVE_MAP = ["live-map", "--mission", "m-live", "--query", "q", "--source-registry"]
 DISCOVER = ["discover-sources", "--hub-url", "https://hub.example/", "--hub-id", "h", "--html-file"]
+AGENT_CALL = ["agent-call", "--tool", "investigation.status", "--args"]
 
 # command -> case -> arguments. The files named here are made by ``setUpClass``.
 CASES: dict[str, dict[str, list[str]]] = {
     "osint-forge": {
         "dry-run: missing fixture folder": ["dry-run", "--mission", "m-1", "--query", "q", "--gdelt-fixture-dir", "nope"],
+        "dry-run: not a database": ["--db", "text.db", "dry-run", "--mission", "m-1", "--query", "q"],
         "resume: unknown mission": ["resume", "--mission", "nope"],
         "report: unknown mission": ["report", "--mission", "nope"],
         "live-map: no live flags": [*LIVE_MAP, REGISTRY],
@@ -47,23 +50,32 @@ CASES: dict[str, dict[str, list[str]]] = {
         "live-map: registry is not JSON": [*LIVE_MAP, "broken.json"],
         "live-map: registry has no sources": [*LIVE_MAP, "object.json"],
         "live-map: registry is a list": [*LIVE_MAP, "list.json"],
+        "live-map: registry source is not an object": [*LIVE_MAP, "numbers.json"],
+        "live-map: not a database": ["--db", "text.db", *LIVE_MAP, REGISTRY],
         "dry-run: mission made by live-map": ["dry-run", "--mission", "m-live", "--query", "q"],
         "resume: mission made by live-map": ["resume", "--mission", "m-live"],
         "report: mission made by live-map": ["report", "--mission", "m-live"],
         "events: not a database": ["--db", "text.db", "events"],
+        "events: missing database folder": ["--db", "nope/forge.db", "events"],
         "discover-sources: hub is not a web address": ["discover-sources", "--hub-url", "ftp://hub.example/", "--hub-id", "h"],
+        "discover-sources: hub address is broken": ["discover-sources", "--hub-url", "https://[hub/", "--hub-id", "h"],
         "discover-sources: missing page": [*DISCOVER, "nope.html"],
+        "discover-sources: page is not text": [*DISCOVER, "bytes.json"],
         "discover-sources: missing snapshot": [*DISCOVER, "object.json", "--previous-snapshot", "nope.json"],
         "discover-sources: snapshot is not JSON": [*DISCOVER, "object.json", "--previous-snapshot", "broken.json"],
         "discover-sources: snapshot is a list": [*DISCOVER, "object.json", "--previous-snapshot", "list.json"],
+        "discover-sources: snapshot links are numbers": [*DISCOVER, "object.json", "--previous-snapshot", "numbers.json"],
     },
     "osint-forge-review": {
         "approve: nothing pending": ["--db", "forge.db", "--mission", "nope", "approve", "x", "--reviewer", "r"],
         "list: not a database": ["--db", "text.db", "--mission", "m", "list"],
+        "approve: missing database folder": ["--db", "nope/forge.db", "--mission", "m", "approve", "x", "--reviewer", "r"],
     },
     "osint-forge-api": {
         "not a database": ["--db", "text.db"],
         "missing folder": ["--db", "nope/forge.db"],
+        "address of another computer": ["--db", "forge.db", "--host", "203.0.113.1", "--port", "0"],
+        "port is too high": ["--db", "forge.db", "--port", "99999"],
     },
     "osint-forge-usgs": {
         "live: no confirmation": ["--db", "usgs.db", "--live", "--registry", REGISTRY],
@@ -81,6 +93,8 @@ CASES: dict[str, dict[str, list[str]]] = {
     "osint-forge-investigate": {
         "ask: no question": ["ask", "--key", "k"],
         "ask: question is not JSON": ["ask", "--case-id", "c", "--question-json", "{", "--key", "k"],
+        "ask: case file has no questions": ["ask", "--case-file", "numbers.json", "--question-id", "q", "--key", "k"],
+        "ask: missing case file": ["ask", "--case-file", "nope.json", "--question-id", "q", "--key", "k"],
         "status: unknown job": ["status", "--job", "nope"],
         "ingest: case file is a list": ["ingest", "--case-file", "list.json"],
         "ingest: missing case file": ["ingest", "--case-file", "nope.json"],
@@ -88,9 +102,13 @@ CASES: dict[str, dict[str, list[str]]] = {
         "ingest: case file is not text": ["ingest", "--case-file", "bytes.json"],
         "retrieve: filter without a value": ["retrieve", "--case-id", "c", "--kind", "x", "--filter", "nope"],
         "agent-call: unknown tool": ["agent-call", "--tool", "nope"],
-        "agent-call: arguments are not JSON": ["agent-call", "--tool", "nope", "--args", "{"],
+        "agent-call: arguments are not JSON": [*AGENT_CALL, "{"],
+        "agent-call: arguments are a list": [*AGENT_CALL, "[1]"],
         "bench: size is not a number": ["bench", "--sizes", "x"],
+        "bench: size is zero": ["bench", "--sizes", "0"],
+        "bench: no queries": ["bench", "--sizes", "1", "--queries", "0"],
         "not a database": ["--db", "text.db", "status", "--job", "nope"],
+        "another program's database": ["--db", "other.db", "status", "--job", "nope"],
     },
     "runner": {
         "run: missing project": ["--skill", "skill.md", "--project-root", "nope"],
@@ -116,33 +134,12 @@ CASES: dict[str, dict[str, list[str]]] = {
 # Cases that still end in a traceback. Remove an entry when its command is fixed. Never add one.
 KNOWN_TRACEBACKS: dict[str, set[str]] = {
     "osint-forge": {
-        "discover-sources: missing page",
-        "discover-sources: missing snapshot",
-        "discover-sources: snapshot is a list",
-        "discover-sources: snapshot is not JSON",
         "dry-run: mission made by live-map",
-        "events: not a database",
-        "live-map: missing registry",
-        "live-map: registry has no sources",
-        "live-map: registry is a list",
-        "live-map: registry is not JSON",
         "report: mission made by live-map",
         "resume: mission made by live-map",
     },
-    "osint-forge-review": {"list: not a database"},
-    "osint-forge-api": {"missing folder", "not a database"},
-    "osint-forge-investigate": {
-        "agent-call: arguments are not JSON",
-        "ask: question is not JSON",
-        "bench: size is not a number",
-        "ingest: case file is not JSON",
-        "ingest: case file is not text",
-        "ingest: missing case file",
-        "not a database",
-        "retrieve: filter without a value",
-    },
 }
-KNOWN_TRACEBACK_LIMIT = 23
+KNOWN_TRACEBACK_LIMIT = 3
 
 
 def load(target: str) -> Callable[[list[str]], object]:
@@ -176,8 +173,12 @@ class CommandRefusalTests(unittest.TestCase):
         Path("broken.json").write_text("{", encoding="utf-8")
         Path("list.json").write_text("[]", encoding="utf-8")
         Path("object.json").write_text("{}", encoding="utf-8")
+        Path("numbers.json").write_text('{"sources": [1], "links": [1]}', encoding="utf-8")
         Path("bytes.json").write_bytes(b"\xff\xfe\x00\x81")
         Path("text.db").write_text("This is text and not a database. " * 40, encoding="utf-8")
+        other = sqlite3.connect("other.db")
+        other.execute("CREATE TABLE jobs (name TEXT)")
+        other.close()
         Path("no_schemas/schemas").mkdir(parents=True)
         shutil.copytree(ROOT / "schemas", "schemas")
         for skill in ("skill.md", "no_schemas/skill.md"):

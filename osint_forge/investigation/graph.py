@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from osint_forge.governance.pii_sanitizer import HARD_BLOCKED_ATTRIBUTES, PIISanitizer
+from osint_forge.input_files import read_json
 from osint_forge.provenance import sha256_text, stable_hash
 
 from .matching import resolve_mention
@@ -36,7 +37,17 @@ _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
 
 
 def load_case_file(path: str | Path) -> dict[str, Any]:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return read_json(path, InvalidRequest)
+
+
+def check_case_shape(case: Any) -> None:
+    if not isinstance(case, dict):
+        raise InvalidRequest("case must be an object")
+    for key in ("sources", "entities", "assertions"):
+        if not isinstance(case.get(key, []), list) or not all(isinstance(item, dict) for item in case.get(key, [])):
+            raise InvalidRequest(f"case.{key} must be a list of objects")
+    if any(not isinstance(s.get("source_id"), str) for s in case.get("sources", [])):
+        raise InvalidRequest("every source needs a string source_id")
 
 
 def case_hash(case: dict[str, Any]) -> str:
@@ -91,13 +102,7 @@ def sanitize_case(case: dict[str, Any], sanitizer: PIISanitizer | None = None, *
     the PII scan for input that is already this function's output.
     """
 
-    if not isinstance(case, dict):
-        raise InvalidRequest("case must be an object")
-    for key in ("sources", "entities", "assertions"):
-        if not isinstance(case.get(key, []), list) or not all(isinstance(item, dict) for item in case.get(key, [])):
-            raise InvalidRequest(f"case.{key} must be a list of objects")
-    if any(not isinstance(s.get("source_id"), str) for s in case.get("sources", [])):
-        raise InvalidRequest("every source needs a string source_id")
+    check_case_shape(case)
     sanitizer = sanitizer or PIISanitizer(use_spacy=False)
 
     def unsafe(payload: Any) -> bool:

@@ -7,11 +7,13 @@ No network, no model provider and no real person, company or account is used.
 from __future__ import annotations
 
 import copy
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from osint_forge.investigation import (
@@ -25,6 +27,7 @@ from osint_forge.investigation import (
     load_case_file,
     match_mention,
 )
+from osint_forge.investigation.__main__ import main as investigation_main
 from osint_forge.investigation.agent_tools import TOOL_SPECS, AgentToolAdapter
 from osint_forge.investigation.bench import reference_accuracy, run_benchmark
 from osint_forge.investigation.model import SimulatedCrash
@@ -739,6 +742,15 @@ class RecheckRegressionTests(_Base):
             self.assertEqual(probe.conn.execute("SELECT COUNT(*) FROM cases").fetchone()[0], 0)
         finally:
             probe.close()
+
+    def test_verify_refuses_a_file_that_is_not_a_case(self) -> None:
+        job = self.ask("Q1")["job_id"]
+        path = self.tmp / "case.json"
+        # The empty object has the right shape, so the finding is checked against it and fails with exit 6.
+        for text, expected in (("[]", 2), ('{"sources": [1]}', 2), ('{"sources": [{}]}', 2), ("{}", 6)):
+            path.write_text(text, encoding="utf-8")
+            with self.subTest(case=text), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(investigation_main(["--db", str(self.db), "verify", "--job", job, "--case-file", str(path)]), expected)
 
     def test_job_receipts_carry_before_and_after_revisions(self) -> None:
         job = self.ask("Q1", key="revisions")

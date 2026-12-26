@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import io
 import json
 import os
@@ -127,6 +128,24 @@ class MainCliTests(unittest.TestCase):
             "live-map", "--mission", "m-live", "--query", "port delays", "--source-registry", str(registry)
         )
         self.assertEqual((code, result["status"]), (1, "governance_blocked"))
+
+    def test_live_run_with_a_broken_registry_starts_no_mission(self) -> None:
+        Path("broken.json").write_text("{", encoding="utf-8")
+        for name, reason in (("broken.json", "broken.json is not valid JSON"), ("nope.json", "cannot read nope.json")):
+            with self.subTest(registry=name):
+                code, result = self.run_cli("live-map", "--mission", "m-live", "--query", "port delays", "--source-registry", name)
+                self.assertEqual((code, result["status"]), (1, "governance_blocked"))
+                self.assertIn(reason, result["reason"])
+                self.assertFalse(Path("forge.db").exists())
+
+    def test_a_database_that_cannot_be_opened_is_named_and_left_alone(self) -> None:
+        Path("forge.db").write_text("This is text and not a database. " * 40, encoding="utf-8")
+        before = Path("forge.db").read_bytes()
+        code, result = self.run_cli("events")
+        self.assertEqual((code, result["status"]), (1, "database_error"))
+        self.assertIn("forge.db", result["reason"])
+        self.assertEqual(Path("forge.db").read_bytes(), before)
+        gc.collect()  # lets Windows delete the file
 
 
 if __name__ == "__main__":

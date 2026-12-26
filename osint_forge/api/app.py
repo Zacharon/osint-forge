@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
+import sys
 from typing import Any
 from collections.abc import Callable, Iterable
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -174,7 +176,7 @@ class ForgeApi:
         return [json.dumps(body, ensure_ascii=False, default=str).encode("utf-8")]
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> int:
     from wsgiref.simple_server import make_server
 
     from osint_forge.ontology import PostgresOntologyStore, SQLiteOntologyStore
@@ -186,11 +188,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(argv)
-    store = SQLiteOntologyStore(args.db) if args.db else PostgresOntologyStore(args.database_url)
-    with make_server(args.host, args.port, ForgeApi(store)) as server:
+    try:
+        store = SQLiteOntologyStore(args.db) if args.db else PostgresOntologyStore(args.database_url)
+        server = make_server(args.host, args.port, ForgeApi(store))
+    except (sqlite3.Error, OntologyError, OSError, OverflowError) as exc:  # OverflowError: the port is out of range
+        print(f"api error: {exc}", file=sys.stderr)
+        return 1
+    with server:
         print(f"Forge API on http://{args.host}:{args.port}")
         server.serve_forever()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

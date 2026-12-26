@@ -1,36 +1,83 @@
 """Human CLI for the investigative assistant. Prints JSON.
 
-Exit codes: 0 ok, 2 invalid request, 3 denied, 4 conflict, 5 not found, 6 verification failed.
+Exit codes: 0 ok, 1 other failure (such as a database that cannot be opened), 2 invalid request, 3 denied,
+4 conflict, 5 not found, 6 verification failed.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
 from pathlib import Path
+from typing import Any
 
 from .agent_tools import TOOL_SPECS, AgentToolAdapter
-from .graph import load_case_file
-from .model import ActionDenied, InvalidRequest, InvestigationError, NotFound, Principal, StateConflict
+from .graph import check_case_shape, load_case_file
+from .model import ActionDenied, DatabaseUnavailable, InvalidRequest, InvestigationError, NotFound, Principal, StateConflict
 from .service import InvestigationService
 from .verify import verify_finding
 
 EXIT = {InvalidRequest: 2, ActionDenied: 3, StateConflict: 4, NotFound: 5}
 
 
+def _refuse(exc: InvestigationError) -> int:
+    """Print the reason as JSON on stderr and return the exit code."""
+    print(json.dumps({"error": exc.code, "message": str(exc)}), file=sys.stderr)
+    return next((code for kind, code in EXIT.items() if isinstance(exc, kind)), 1)
+
+
+def _open(db: str) -> InvestigationService:
+    try:
+        return InvestigationService(db)
+    except sqlite3.Error as exc:
+        raise DatabaseUnavailable(f"cannot open database {db}: {exc}") from exc
+
+
+def _json(text: str, option: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise InvalidRequest(f"{option} is not valid JSON: {exc}") from exc
+
+
+def _above_zero(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError("give whole numbers above 0")
+    return value
+
+
+def _sizes(text: str) -> list[int]:
+    return [_above_zero(part) for part in text.split(",")]
+
+
+def _filter(text: str) -> tuple[str, str]:
+    key, separator, value = text.partition("=")
+    if not separator:
+        raise argparse.ArgumentTypeError("give each filter as key=value")
+    return key, value
+
+
 def _question(args: argparse.Namespace) -> tuple[str, dict]:
     case = load_case_file(args.case_file) if getattr(args, "case_file", None) else None
+    if case is not None and not isinstance(case, dict):
+        raise InvalidRequest("the case file must hold a JSON object")
     if args.question_json:
-        question = json.loads(args.question_json)
+        question = _json(args.question_json, "--question-json")
     elif case and args.question_id:
-        matches = [q for q in case["questions"] if q["question_id"] == args.question_id]
+        questions = case.get("questions")
+        matches = [q for q in questions if isinstance(q, dict) and q.get("question_id") == args.question_id] if isinstance(questions, list) else []
         if not matches:
             raise InvalidRequest(f"question {args.question_id} not in case file")
         question = matches[0]
     else:
         raise InvalidRequest("give --question-json, or --case-file with --question-id")
-    case_id = args.case_id or (case["case_id"] if case else None)
+    case_id = args.case_id or (case.get("case_id") if case else None)
     if not case_id:
         raise InvalidRequest("give --case-id or --case-file")
     return case_id, question
@@ -71,7 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("retrieve")
     s.add_argument("--case-id", required=True)
     s.add_argument("--kind", required=True)
-    s.add_argument("--filter", action="append", default=[], help="key=value exact filter")
+    s.add_argument("--filter", action="append", type=_filter, default=[], help="key=value exact filter")
     s.add_argument("--text")
     s.add_argument("--limit", type=int, default=10)
 
@@ -80,8 +127,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--case-file", required=True)
 
     s = sub.add_parser("bench")
-    s.add_argument("--sizes", default="200,2000,10000")
-    s.add_argument("--queries", type=int, default=100)
+    s.add_argument("--sizes", type=_sizes, default="200,2000,10000")
+    s.add_argument("--queries", type=_above_zero, default=100)
     s.add_argument("--out")
 
     sub.add_parser("tools", help="print the agent tool specs")
@@ -101,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 - over the limit b
     if args.command == "bench":
         from .bench import run_benchmark
 
-        report = run_benchmark([int(x) for x in args.sizes.split(",")], queries=args.queries)
+        report = run_benchmark(args.sizes, queries=args.queries)
         text = json.dumps(report, indent=2, sort_keys=True)
         if args.out:
             Path(args.out).parent.mkdir(parents=True, exist_ok=True)
@@ -111,10 +158,9 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 - over the limit b
 
     try:
         human = Principal(kind="human", actor_id=args.actor_id)
-    except InvalidRequest as exc:
-        print(json.dumps({"error": exc.code, "message": str(exc)}), file=sys.stderr)
-        return 2
-    svc = InvestigationService(args.db)
+        svc = _open(args.db)
+    except InvestigationError as exc:
+        return _refuse(exc)
     try:
         c = args.command
         if c == "ingest":
@@ -148,24 +194,23 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 - over the limit b
         elif c == "review":
             result = svc.review(human, args.job, args.decision, args.reason, args.finding_hash)
         elif c == "retrieve":
-            filters = dict(item.split("=", 1) for item in args.filter)
-            result = svc.retrieve(human, args.case_id, args.kind, filters=filters, text=args.text, limit=args.limit)
+            result = svc.retrieve(human, args.case_id, args.kind, filters=dict(args.filter), text=args.text, limit=args.limit)
         elif c == "verify":
             job = svc.get_job(args.job)
-            result = verify_finding(job["finding"] or {}, load_case_file(args.case_file))
+            case = load_case_file(args.case_file)
+            check_case_shape(case)
+            result = verify_finding(job["finding"] or {}, case)
             print(json.dumps(result, indent=2, sort_keys=True))
             return 0 if result["ok"] else 6
         else:  # agent-call
             adapter = AgentToolAdapter(svc, Principal(kind="agent", actor_id=args.agent_id))
-            result = adapter.call(args.tool, json.loads(args.args))
+            result = adapter.call(args.tool, _json(args.args, "--args"))
             print(json.dumps(result, indent=2, sort_keys=True))
             return 0 if result["ok"] else 3 if result["error"]["code"] == "denied" else 1
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0
     except InvestigationError as exc:
-        code = next((v for k, v in EXIT.items() if isinstance(exc, k)), 1)
-        print(json.dumps({"error": exc.code, "message": str(exc)}), file=sys.stderr)
-        return code
+        return _refuse(exc)
     finally:
         svc.close()
 
