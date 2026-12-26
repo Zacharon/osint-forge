@@ -1,0 +1,2 @@
+# Git for Windows checks text out with CRLF, and sh cannot run a hook that has it.
+.githooks/* text eol=lf
