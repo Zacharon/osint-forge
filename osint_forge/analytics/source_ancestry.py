@@ -36,7 +36,8 @@ def token_ngrams(text: str, n: int = 3) -> set[str]:
 def jaccard_similarity(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
-    return len(a & b) / len(a | b)
+    shared = len(a & b)
+    return shared / (len(a) + len(b) - shared)
 
 
 def text_similarity(a: str, b: str, n: int = 3) -> float:
@@ -73,18 +74,20 @@ def _hours_apart(a: Any, b: Any) -> float | None:
     return abs((da - db).total_seconds()) / 3600
 
 
-def classify_relationship(a: dict[str, Any], b: dict[str, Any], config: dict[str, Any]) -> str:
+def classify_relationship(a: dict[str, Any], b: dict[str, Any], config: dict[str, Any], similarity: float | None = None) -> str:
+    """Name how two items relate. Pass ``similarity`` when it is already known, to skip reading both texts."""
     if a.get("content_hash") and a.get("content_hash") == b.get("content_hash"):
         return "exact_duplicate"
 
-    sim = text_similarity(str(a.get("text", "")), str(b.get("text", "")))
+    sim = text_similarity(str(a.get("text", "")), str(b.get("text", ""))) if similarity is None else similarity
     same_domain = (a.get("domain") or _domain(a.get("url", ""))) == (b.get("domain") or _domain(b.get("url", "")))
-    hours = _hours_apart(a.get("publication_timestamp"), b.get("publication_timestamp"))
 
     if sim >= config["near_duplicate_threshold"]:
         return "near_duplicate" if not same_domain else "syndicated_copy"
-    if same_domain and (sim >= config["derivative_threshold"] or (hours is not None and hours <= config["temporal_derivative_hours"])):
-        return "derivative_report"
+    if same_domain:
+        hours = _hours_apart(a.get("publication_timestamp"), b.get("publication_timestamp"))
+        if sim >= config["derivative_threshold"] or (hours is not None and hours <= config["temporal_derivative_hours"]):
+            return "derivative_report"
     if a.get("primary_source_id") and a.get("primary_source_id") == b.get("primary_source_id"):
         return "shared_primary_source"
     if sim >= config["corroboration_threshold"]:
@@ -143,6 +146,8 @@ def analyze_source_ancestry(evidence_items: list[dict[str, Any]], config: dict[s
         enriched.setdefault("domain", _domain(enriched.get("url", "")))
         items.append(enriched)
 
+    # Every pair is compared, so split each text once here and not once per pair.
+    ngrams = [token_ngrams(str(item.get("text", ""))) for item in items]
     ancestry_links: list[dict[str, Any]] = []
     parent: dict[str, str] = {item["id"]: item["id"] for item in items}
 
@@ -158,8 +163,9 @@ def analyze_source_ancestry(evidence_items: list[dict[str, Any]], config: dict[s
             parent[rb] = ra
 
     for i, left in enumerate(items):
-        for right in items[i + 1 :]:
-            relationship = classify_relationship(left, right, cfg)
+        for j in range(i + 1, len(items)):
+            right = items[j]
+            relationship = classify_relationship(left, right, cfg, jaccard_similarity(ngrams[i], ngrams[j]))
             weight = DEPENDENCY_WEIGHTS[relationship]
             ancestry_links.append(
                 {
@@ -175,21 +181,20 @@ def analyze_source_ancestry(evidence_items: list[dict[str, Any]], config: dict[s
     grouped: dict[str, list[dict[str, Any]]] = {}
     for item in items:
         grouped.setdefault(find(item["id"]), []).append(item)
+    links_by_root: dict[str, list[dict[str, Any]]] = {root: [] for root in grouped}
+    for link in ancestry_links:
+        root = find(link["source_id"])
+        if root == find(link["target_id"]):
+            links_by_root[root].append(link)
 
     clusters = []
-    for idx, cluster_items in enumerate(grouped.values(), start=1):
-        cluster_links = [
-            link
-            for link in ancestry_links
-            if link["source_id"] in {item["id"] for item in cluster_items}
-            and link["target_id"] in {item["id"] for item in cluster_items}
-        ]
+    for idx, (root, cluster_items) in enumerate(grouped.items(), start=1):
         clusters.append(
             {
                 "cluster_id": f"cluster-{idx}",
                 "item_ids": [item["id"] for item in cluster_items],
                 "domains": sorted({item.get("domain", "unknown") for item in cluster_items}),
-                **calculate_independence_score(cluster_items, cluster_links),
+                **calculate_independence_score(cluster_items, links_by_root[root]),
             }
         )
 
