@@ -106,10 +106,12 @@ def _safe_id(value: Any, what: str) -> str:
 def hash_anything(value: Any) -> str:
     """Hash what was asked for. It accepts anything, so a strange request cannot stop its own denial from being logged."""
 
-    try:
-        return stable_hash(value)
-    except (TypeError, ValueError):
-        return sha256_text(ascii(value))
+    for describe in (stable_hash, lambda odd: sha256_text(ascii(odd))):
+        try:
+            return describe(value)
+        except (TypeError, ValueError, RecursionError):
+            continue
+    return sha256_text(f"unprintable {type(value).__name__}")  # such as a whole number of more than 4,300 digits
 
 
 class InvestigationService:

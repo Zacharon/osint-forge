@@ -280,9 +280,9 @@ class OperationalTests(_Base):
     def test_malformed_arguments_do_not_skip_the_denial_receipt(self) -> None:
         adapter = AgentToolAdapter(self.svc, AGENT)
         hashes = set()
-        requests = ({}, [["url", "x"]], [1], "x", 5, [], 0, False, "", {"malformed_arguments": [1]}, [[1, 2], ["a", 3]], {1: 2, "a": 3}, "\ud800", {"url": "\ud801"})
+        requests = ({}, [["url", "x"]], [1], "x", 5, [], 0, False, "", {"malformed_arguments": [1]}, [[1, 2], ["a", 3]], {1: 2, "a": 3}, "\ud800", {"url": "\ud801"}, {"amount": 10**4500})
         for count, arguments in enumerate(requests, start=1):
-            with self.subTest(arguments=ascii(arguments)):
+            with self.subTest(request=count):
                 self.assertEqual(adapter.call("investigation.live_fetch", arguments)["error"]["code"], "denied")
                 denied = [r for r in self.svc.receipts() if (r["action"], r["outcome"]) == ("live_fetch", "denied")]
                 self.assertEqual(len(denied), count)
@@ -921,14 +921,18 @@ class SecondRecheckRegressionTests(_Base):
         for wrong in ([], {}, [1]):
             with self.subTest(field="source kind", wrong=wrong), self.assertRaisesRegex(InvalidRequest, "unsupported source kind"):
                 CaseGraph.build(damaged("sources", "kind", wrong))
+        for wrong in (True, 10**400, -1, "1", None, float("nan")):
+            with self.subTest(field="reliability", wrong=str(wrong)[:9]), self.assertRaisesRegex(InvalidRequest, "reliability must be within"):
+                CaseGraph.build(damaged("sources", "reliability", wrong))
         for field, kind, wrongs, reason in (
             ("type", None, ([], {}, [1]), "unsupported_type"),
             ("entity", "controls", ([], {}, [1]), "unknown_entity"),
+            ("amount", "transfer", (10**400, float("inf"), "x", [1], True), "structured_fields_not_in_quote"),
             ("from_mention", "entity_transfer", (5, "x", [1], True), "structured_fields_not_in_quote"),
             ("to_mention", "entity_transfer", (5, "x", [1], True), "structured_fields_not_in_quote"),
         ):
             for wrong in wrongs:
-                with self.subTest(field=field, wrong=wrong):
+                with self.subTest(field=field, wrong=str(wrong)[:9]):
                     case = damaged("assertions", field, wrong, kind)
                     changed = next(new for new, old in zip(case["assertions"], self.case["assertions"], strict=True) if new != old)
                     self.assertEqual(CaseGraph.build(case).rejected[changed["assertion_id"]], reason)
