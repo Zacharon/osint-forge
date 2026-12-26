@@ -92,6 +92,35 @@ class MainCliTests(unittest.TestCase):
         self.assertEqual((code, result["status"]), (0, "completed"))
         self.assertEqual(self.stored_status(), "completed")
 
+    def test_discover_sources_compares_with_a_saved_snapshot(self) -> None:
+        Path("hub.html").write_text(
+            '<h2>News</h2><a href="https://a.example/">A</a><a href="https://b.example/">B</a><h2>Maps</h2><a href="https://c.example/">C</a>',
+            encoding="utf-8",
+        )
+        call = ("discover-sources", "--hub-url", "https://hub.example/", "--hub-id", "hub", "--html-file", "hub.html")
+        _, first = self.run_cli(*call)
+        self.assertNotIn("diff", first)
+        Path("saved.json").write_text(json.dumps(first), encoding="utf-8")
+        _, unchanged = self.run_cli(*call, "--previous-snapshot", "saved.json")
+        self.assertEqual(unchanged["diff"], {"added_urls": [], "removed_urls": [], "changed_categories": []})
+
+        # Only the address is needed. A link saved without a category counts as having an empty one.
+        links = [{"url": "https://b.example/"}, {"url": "https://c.example/", "category": "Geo"}, {"url": "https://old.example/"}]
+        Path("saved.json").write_text(json.dumps({"links": links}), encoding="utf-8")
+        code, result = self.run_cli(*call, "--previous-snapshot", "saved.json")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            result["diff"],
+            {
+                "added_urls": ["https://a.example/"],
+                "removed_urls": ["https://old.example/"],
+                "changed_categories": [
+                    {"url": "https://b.example/", "previous_category": "", "current_category": "News"},
+                    {"url": "https://c.example/", "previous_category": "Geo", "current_category": "Maps"},
+                ],
+            },
+        )
+
     def test_live_run_without_flags_is_refused_with_exit_1(self) -> None:
         registry = Path(__file__).resolve().parents[1] / "config" / "source_registry.json"
         code, result = self.run_cli(

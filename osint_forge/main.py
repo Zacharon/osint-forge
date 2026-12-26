@@ -18,7 +18,7 @@ from osint_forge.ingestion.live_pipeline import (
     LiveMapIngestionService,
     load_fixture_fetcher,
 )
-from osint_forge.ingestion.registry_inference import DirectoryHub, SourceDiscoveryEngine, SourceDiscoveryError
+from osint_forge.ingestion.registry_inference import DirectoryHub, SourceDiscoveryEngine, SourceDiscoveryError, SourceGraphSnapshot
 from osint_forge.ingestion.source_registry import SourceRegistry
 from osint_forge.orchestrator.mission_store import MissionStore
 from osint_forge.orchestrator.mission_supervisor import MissionSupervisor, run_dry_run_mission
@@ -182,17 +182,8 @@ def main(argv: list[str] | None = None) -> int:
             result = snapshot.to_dict()
             if args.previous_snapshot:
                 previous_data = json.loads(Path(args.previous_snapshot).read_text(encoding="utf-8"))
-                previous_urls = {str(item["url"]): str(item.get("category") or "") for item in previous_data.get("links", [])}
-                current_urls = {link.url: link.category for link in snapshot.links}
-                result["diff"] = {
-                    "added_urls": sorted(set(current_urls) - set(previous_urls)),
-                    "removed_urls": sorted(set(previous_urls) - set(current_urls)),
-                    "changed_categories": [
-                        {"url": url, "previous_category": previous_urls[url], "current_category": current_urls[url]}
-                        for url in sorted(set(previous_urls) & set(current_urls))
-                        if previous_urls[url] != current_urls[url]
-                    ],
-                }
+                previous = SourceGraphSnapshot.from_saved(hub, previous_data)
+                result["diff"] = engine.diff_snapshots(previous, snapshot).to_dict()
         except SourceDiscoveryError as exc:
             result = {"status": "source_discovery_failed", "hub_id": args.hub_id, "reason": str(exc)}
 
