@@ -54,7 +54,7 @@ def _approve_main(argv: list[str]) -> int:
     try:
         promoter = GovernedReviewPromoter(Path(args.project_root))
         result = promoter.decide(args.run_id, decision=args.decision, reviewer=args.reviewer, note=args.note)
-    except ReviewDecisionError as exc:
+    except (OSError, ReviewDecisionError) as exc:
         print(f"runner error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result.to_dict(), indent=2, sort_keys=True))

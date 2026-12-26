@@ -126,6 +126,8 @@ class GovernedReviewPromoter:
 
         self._validate_payload("review_decision.schema.json", review_decision_payload)
 
+        # Nothing is written until every check has passed, so a refused decision leaves no files behind.
+        files: list[tuple[Path, str]] = []
         if execution_plan_path:
             execution_plan_payload = self._build_execution_plan(
                 run_state=run_state,
@@ -135,15 +137,10 @@ class GovernedReviewPromoter:
                 timestamp=timestamp,
             )
             self._validate_payload("execution_plan.schema.json", execution_plan_payload)
-            self._write_json(execution_plan_path, execution_plan_payload)
-
+            files.append((execution_plan_path, self._to_json(execution_plan_payload)))
         if revision_note_path:
-            revision_note_path.write_text(
-                self._render_revision_note(run_state=run_state, decision=review_decision_payload),
-                encoding="utf-8",
-            )
-
-        self._write_json(review_decision_path, review_decision_payload)
+            files.append((revision_note_path, self._render_revision_note(run_state=run_state, decision=review_decision_payload)))
+        files.append((review_decision_path, self._to_json(review_decision_payload)))
 
         updated_run_state = dict(run_state)
         updated_run_state.update(
@@ -161,8 +158,10 @@ class GovernedReviewPromoter:
         if revision_note_path:
             updated_run_state["revision_note_path"] = str(revision_note_path)
         self._validate_payload("run_state.schema.json", updated_run_state)
-        self._write_json(run_state_path, updated_run_state)
-        self._update_project_current(run_id, updated_run_state)
+        files.append((run_state_path, self._to_json(updated_run_state)))
+        files.extend(self._project_current_file(run_id, updated_run_state))
+
+        self._write_files(files)
         self._refresh_artifact_summary(run_state_path=run_state_path, run_state=updated_run_state)
         try:
             self._append_review_ledger(
@@ -351,17 +350,14 @@ class GovernedReviewPromoter:
             index += 1
         return candidate
 
-    def _update_project_current(self, run_id: str, run_state: dict[str, Any]) -> None:
+    def _project_current_file(self, run_id: str, run_state: dict[str, Any]) -> list[tuple[Path, str]]:
+        """The project-wide state file, or nothing when the project has moved on to another run."""
         current_path = self.runs_root / "run_state.json"
-        if not current_path.exists():
-            return
-        current_state = self._read_json(current_path)
-        if current_state.get("run_id") != run_id:
-            return
-        canonical = dict(run_state)
-        canonical["state_scope"] = "project_current"
+        if not current_path.exists() or self._read_json(current_path).get("run_id") != run_id:
+            return []
+        canonical = {**run_state, "state_scope": "project_current"}
         self._validate_payload("run_state.schema.json", canonical)
-        self._write_json(current_path, canonical)
+        return [(current_path, self._to_json(canonical))]
 
     def _refresh_artifact_summary(self, *, run_state_path: Path, run_state: dict[str, Any]) -> None:
         artifact_summary_value = run_state.get("artifact_summary_path")
@@ -407,11 +403,23 @@ class GovernedReviewPromoter:
         return self.project_root / path
 
     def _validate_payload(self, schema_name: str, payload: dict[str, Any]) -> None:
-        schema = load_schema(self.schemas_root, schema_name)
-        validate(schema, payload)
+        try:
+            validate(load_schema(self.schemas_root, schema_name), payload)
+        except (OSError, ValueError) as exc:
+            raise ReviewDecisionError(f"review promotion refused by {schema_name}: {exc}") from exc
 
     def _read_json(self, path: Path) -> dict[str, Any]:
-        return json.loads(path.read_text(encoding="utf-8"))
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise ReviewDecisionError(f"{path} is not valid JSON: {exc}") from exc
+        if not isinstance(payload, dict):
+            raise ReviewDecisionError(f"{path} must contain a JSON object")
+        return payload
 
-    def _write_json(self, path: Path, payload: dict[str, Any]) -> None:
-        path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    def _to_json(self, payload: dict[str, Any]) -> str:
+        return json.dumps(payload, indent=2, sort_keys=True)
+
+    def _write_files(self, files: list[tuple[Path, str]]) -> None:
+        for path, text in files:
+            path.write_text(text, encoding="utf-8")

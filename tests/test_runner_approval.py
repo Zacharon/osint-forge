@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 
@@ -157,6 +157,33 @@ class GovernedRunnerApprovalTests(unittest.TestCase):
             run_state = self._read_json(run_result.run_state_path)
             self.assertEqual(run_state["status"], "changes_requested")
             self.assertEqual([item["decision"] for item in run_state["review_history"]], ["changes_requested"])
+
+    def test_a_refused_decision_leaves_no_files_behind(self) -> None:
+        def drop_summary(root: Path, run_state: Path) -> None:
+            state = self._read_json(run_state)
+            del state["summary"]
+            run_state.write_text(json.dumps(state), encoding="utf-8")
+
+        def break_project_state(root: Path, run_state: Path) -> None:
+            (root / "runs" / "run_state.json").write_text("{", encoding="utf-8")
+
+        def drop_plan_schema(root: Path, run_state: Path) -> None:
+            (root / "schemas" / "execution_plan.schema.json").unlink()
+
+        for name, damage in (("run state", drop_summary), ("project state", break_project_state), ("plan schema", drop_plan_schema)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                self._seed_schemas(tmp_path)
+                run_result = GovernedSkillRunner(tmp_path).run(FIXTURE_SKILL)
+                damage(tmp_path, run_result.run_state_path)
+                before = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+
+                with redirect_stderr(StringIO()) as error:
+                    code = main(["approve", "--run-id", run_result.run_id, "--project-root", str(tmp_path)])
+
+                self.assertEqual(code, 2)
+                self.assertTrue(error.getvalue().startswith("runner error: "), error.getvalue())
+                self.assertEqual({path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}, before)
 
     def test_run_id_path_traversal_is_rejected_before_lookup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

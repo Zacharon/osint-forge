@@ -1,18 +1,20 @@
 from __future__ import annotations
 
 import copy
+import io
 import json
 import os
 import tempfile
 import unittest
 import uuid
+from contextlib import redirect_stderr
 from datetime import datetime, UTC
 from pathlib import Path
 from unittest import mock
 
 from osint_forge.api import ForgeApi, events_feed
 from osint_forge.ingestion import usgs
-from osint_forge.ingestion.source_registry import SourceRegistry, SourceRegistryError
+from osint_forge.ingestion.source_registry import SourceRegistry
 from osint_forge.ingestion.usgs import UsgsFeedError, ingest_usgs_feed, severity_from_magnitude, usgs_source_url
 from osint_forge.ontology import SQLiteOntologyStore
 
@@ -270,10 +272,18 @@ class UsgsPersistedApiTests(unittest.TestCase):
 
 class UsgsCliTests(unittest.TestCase):
     def test_live_run_needs_registry_confirmation(self) -> None:
-        with mock.patch.object(usgs, "fetch_usgs_feed") as fetch:
-            with self.assertRaises(SourceRegistryError):
-                usgs.main(["--db", ":memory:", "--live"])
+        with mock.patch.object(usgs, "fetch_usgs_feed") as fetch, redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(usgs.main(["--db", ":memory:", "--live"]), 1)
             fetch.assert_not_called()
+        self.assertEqual(error.getvalue(), "usgs error: live ingestion requires --confirm-live\n")
+
+    def test_a_refused_file_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.json"
+            path.write_text("{", encoding="utf-8")
+            with redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(usgs.main(["--db", ":memory:", "--file", str(path)]), 1)
+        self.assertIn(f"{path} is not valid JSON", error.getvalue())
 
     def test_registry_lists_usgs_as_live_capable_but_off_by_default(self) -> None:
         entry = SourceRegistry.load().get("usgs")
@@ -291,7 +301,7 @@ class UsgsCliTests(unittest.TestCase):
 
     def test_file_run_loads_fixture(self) -> None:
         with mock.patch("builtins.print") as printed:
-            usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])
+            self.assertEqual(usgs.main(["--db", ":memory:", "--file", str(FIXTURE)]), 0)
         self.assertEqual(json.loads(printed.call_args[0][0])["created"], 4)
 
 

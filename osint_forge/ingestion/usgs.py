@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
+import sys
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, UTC
@@ -26,7 +28,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from osint_forge.ingestion.source_registry import SourceRegistry
+from osint_forge.ingestion.source_registry import SourceRegistry, SourceRegistryError
 from osint_forge.ontology import OntologyError, OntologyObject, OntologyStore
 from osint_forge.provenance import ProvenanceRef, stable_hash, utc_now
 
@@ -280,7 +282,18 @@ def fetch_usgs_feed(url: str = USGS_FEED_URL, *, timeout: float = 30.0) -> dict[
     return json.loads(body)
 
 
-def main(argv: list[str] | None = None) -> None:
+def _read_feed(args: argparse.Namespace) -> Any:
+    if args.live:
+        SourceRegistry.load(args.registry).assert_live_allowed(SOURCE_ID, explicit_live=True, confirm_live=args.confirm_live)
+        return fetch_usgs_feed()
+    text = Path(args.file).read_text(encoding="utf-8")
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise UsgsFeedError(f"{args.file} is not valid JSON: {exc}") from exc
+
+
+def main(argv: list[str] | None = None) -> int:
     from osint_forge.ontology import PostgresOntologyStore, SQLiteOntologyStore
 
     parser = argparse.ArgumentParser(description="Load the USGS earthquake feed into the Forge ontology.")
@@ -294,18 +307,19 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--registry", help="Source registry path (default config/source_registry.json)")
     args = parser.parse_args(argv)
 
-    if args.live:
-        SourceRegistry.load(args.registry).assert_live_allowed(SOURCE_ID, explicit_live=True, confirm_live=args.confirm_live)
-        feed = fetch_usgs_feed()
-    else:
-        feed = json.loads(Path(args.file).read_text(encoding="utf-8"))
-    store = SQLiteOntologyStore(args.db) if args.db else PostgresOntologyStore(args.database_url)
     try:
-        summary = ingest_usgs_feed(store, feed)
-    finally:
-        store.close()
+        feed = _read_feed(args)
+        store = SQLiteOntologyStore(args.db) if args.db else PostgresOntologyStore(args.database_url)
+        try:
+            summary = ingest_usgs_feed(store, feed)
+        finally:
+            store.close()
+    except (OSError, ValueError, SourceRegistryError, sqlite3.Error) as exc:
+        print(f"usgs error: {exc}", file=sys.stderr)
+        return 1
     print(json.dumps(summary.to_dict(), indent=2))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

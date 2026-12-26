@@ -131,19 +131,6 @@ KNOWN_TRACEBACKS: dict[str, set[str]] = {
     },
     "osint-forge-review": {"list: not a database"},
     "osint-forge-api": {"missing folder", "not a database"},
-    "osint-forge-usgs": {
-        "file: missing",
-        "file: not JSON",
-        "file: not a feed",
-        "file: not text",
-        "live: missing registry",
-        "live: no confirmation",
-        "live: registry has no sources",
-        "live: registry is a list",
-        "live: registry is not JSON",
-        "missing database folder",
-        "not a database",
-    },
     "osint-forge-investigate": {
         "agent-call: arguments are not JSON",
         "ask: question is not JSON",
@@ -154,14 +141,8 @@ KNOWN_TRACEBACKS: dict[str, set[str]] = {
         "not a database",
         "retrieve: filter without a value",
     },
-    "runner": {
-        "approve: missing project",
-        "approve: run state breaks its schema",
-        "approve: run state is a list",
-        "approve: run state is not JSON",
-    },
 }
-KNOWN_TRACEBACK_LIMIT = 38
+KNOWN_TRACEBACK_LIMIT = 23
 
 
 def load(target: str) -> Callable[[list[str]], object]:
