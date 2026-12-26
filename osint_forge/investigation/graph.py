@@ -234,7 +234,7 @@ class CaseGraph:
             if raw.get("blocked"):
                 sources[source_id] = {"source_id": source_id, "blocked": True}
                 continue
-            if raw.get("kind") not in SOURCE_KINDS:
+            if not isinstance(raw.get("kind"), str) or raw["kind"] not in SOURCE_KINDS:
                 raise InvalidRequest(f"unsupported source kind for {source_id}")
             reliability = raw.get("reliability")
             if not isinstance(reliability, (int, float)) or not 0.0 <= float(reliability) <= 1.0:
@@ -340,7 +340,9 @@ class CaseGraph:
         if kind == "entity_transfer":
             fm, tm = assertion.get("from_mention") or {}, assertion.get("to_mention") or {}
             return (
-                _in_order(quote, fm.get("name"), tm.get("name"))
+                isinstance(fm, dict)
+                and isinstance(tm, dict)
+                and _in_order(quote, fm.get("name"), tm.get("name"))
                 and _in_quote(quote, [fm.get("registry_id"), tm.get("registry_id"), assertion.get("date")])
                 and _amount_in_quote(quote, assertion.get("amount"))
             )
@@ -360,14 +362,14 @@ class CaseGraph:
         if aid in self.accepted or aid in self.rejected:
             raise InvalidRequest(f"duplicate assertion_id: {aid}")
         kind = assertion.get("type")
-        if kind not in ASSERTION_TYPES:
+        if not isinstance(kind, str) or kind not in ASSERTION_TYPES:
             self._reject(assertion, "unsupported_type")
             return
         reason = self._citation_problem(assertion.get("citation"))
         if reason:
             self._reject(assertion, reason)
             return
-        if kind == "controls" and assertion.get("entity") not in self.entities:
+        if kind == "controls" and (not isinstance(assertion.get("entity"), str) or assertion["entity"] not in self.entities):
             self._reject(assertion, "unknown_entity")
             return
         if not self._fields_bound_to_quote(assertion):

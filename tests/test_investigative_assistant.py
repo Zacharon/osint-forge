@@ -29,6 +29,7 @@ from osint_forge.investigation import (
 )
 from osint_forge.investigation.__main__ import main as investigation_main
 from osint_forge.investigation.agent_tools import TOOL_SPECS, AgentToolAdapter
+from osint_forge.investigation.graph import CaseGraph
 from osint_forge.investigation.bench import reference_accuracy, run_benchmark
 from osint_forge.investigation.model import SimulatedCrash
 from osint_forge.investigation.verify import verify_finding
@@ -279,19 +280,45 @@ class OperationalTests(_Base):
     def test_malformed_arguments_do_not_skip_the_denial_receipt(self) -> None:
         adapter = AgentToolAdapter(self.svc, AGENT)
         hashes = set()
-        for count, arguments in enumerate(({}, [["url", "x"]], [1], "x", 5), start=1):
-            with self.subTest(arguments=arguments):
+        requests = ({}, [["url", "x"]], [1], "x", 5, [], 0, False, "", {"malformed_arguments": [1]}, [[1, 2], ["a", 3]], {1: 2, "a": 3}, "\ud800", {"url": "\ud801"})
+        for count, arguments in enumerate(requests, start=1):
+            with self.subTest(arguments=ascii(arguments)):
                 self.assertEqual(adapter.call("investigation.live_fetch", arguments)["error"]["code"], "denied")
                 denied = [r for r in self.svc.receipts() if (r["action"], r["outcome"]) == ("live_fetch", "denied")]
                 self.assertEqual(len(denied), count)
                 hashes = {r["input_summary"]["params_hash"] for r in denied}
-        self.assertEqual(len(hashes), 5, "different arguments must leave different receipts")
+        self.assertEqual(len(hashes), len(requests), "different arguments must leave different receipts")
+        self.assertEqual(adapter.call("tool \ud800")["error"]["code"], "denied")
         self.assertEqual(adapter.call("investigation.status", [1])["error"]["code"], "invalid_request")
 
     def test_a_forbidden_action_with_broken_json_is_denied_and_logged(self) -> None:
         with redirect_stdout(io.StringIO()):
             self.assertEqual(investigation_main(["--db", str(self.db), "agent-call", "--tool", "investigation.live_fetch", "--args", "{"]), 3)
         self.assertEqual([r["outcome"] for r in self.svc.receipts() if r["action"] == "live_fetch"], ["denied"])
+
+    def test_json_that_cannot_be_used_is_an_invalid_request(self) -> None:
+        ask = ["ask", "--case-id", "c", "--key", "k", "--question-json"]
+        call = ["agent-call", "--tool", "investigation.status", "--args"]
+        for argv, reason in (
+            ([*call, "{"], "--args is not valid JSON"),
+            ([*call, '{"job_id": "\\ud800"}'], "--args holds half a character"),
+            ([*ask, "{"], "--question-json is not valid JSON"),
+            ([*ask, '{"kind": "\\ud800"}'], "--question-json holds half a character"),
+            ([*ask, '{"kind": []}'], "unsupported question kind"),
+        ):
+            with self.subTest(argv=argv), redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(investigation_main(["--db", str(self.db), *argv]), 2)
+                self.assertEqual(output.getvalue(), "")
+                self.assertIn(reason, error.getvalue())
+        path = self.tmp / "case.json"
+        for written, usable in (("\\ud800", False), ("\\ud83d\\ude00", True)):
+            path.write_text(json.dumps(self.case)[:-1] + f', "note": "{written}"}}', encoding="utf-8")
+            with self.subTest(written=written):
+                if usable:
+                    self.assertEqual(load_case_file(path)["note"], "\U0001f600")
+                else:
+                    with self.assertRaisesRegex(InvalidRequest, "case.json holds half a character"):
+                        load_case_file(path)
 
     def test_a_case_file_with_a_damaged_question_list_is_not_ingested(self) -> None:
         db, path = self.tmp / "damaged.db", self.tmp / "case.json"
@@ -882,6 +909,29 @@ class SecondRecheckRegressionTests(_Base):
         next(s for s in case["sources"] if s["source_id"] == "SRC-4")["primary_source_id"] = ["SRC-3"]
         with self.assertRaises(InvalidRequest):
             self.svc.ingest_case(HUMAN, case)
+
+    def test_a_field_of_the_wrong_type_is_refused_or_rejected_at_ingest(self) -> None:
+        def damaged(part: str, field: str, wrong: object, kind: str | None = None) -> dict:
+            case = copy.deepcopy(self.case)
+            case["case_id"] = "CASE-WRONGTYPE"
+            record = next(item for item in case[part] if kind in (None, item.get("type")))
+            record[field] = wrong
+            return case
+
+        for wrong in ([], {}, [1]):
+            with self.subTest(field="source kind", wrong=wrong), self.assertRaisesRegex(InvalidRequest, "unsupported source kind"):
+                CaseGraph.build(damaged("sources", "kind", wrong))
+        for field, kind, wrongs, reason in (
+            ("type", None, ([], {}, [1]), "unsupported_type"),
+            ("entity", "controls", ([], {}, [1]), "unknown_entity"),
+            ("from_mention", "entity_transfer", (5, "x", [1], True), "structured_fields_not_in_quote"),
+            ("to_mention", "entity_transfer", (5, "x", [1], True), "structured_fields_not_in_quote"),
+        ):
+            for wrong in wrongs:
+                with self.subTest(field=field, wrong=wrong):
+                    case = damaged("assertions", field, wrong, kind)
+                    changed = next(new for new, old in zip(case["assertions"], self.case["assertions"], strict=True) if new != old)
+                    self.assertEqual(CaseGraph.build(case).rejected[changed["assertion_id"]], reason)
 
     def test_an_unexpected_step_error_fails_the_job_instead_of_stranding_it(self) -> None:
         job = self.ask("Q1", key="bug", faults={"assess": ["bug"]})

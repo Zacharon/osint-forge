@@ -1,4 +1,4 @@
-"""Read files a person named on the command line, and say in one line why one cannot be used."""
+"""Read files and JSON a person gave on the command line, and say in one line why they cannot be used."""
 
 from __future__ import annotations
 
@@ -19,8 +19,17 @@ def read_text(path: str | Path, error: type[Exception]) -> str:
 
 def read_json(path: str | Path, error: type[Exception]) -> Any:
     """Like ``read_text``, and also raise ``error`` when the text is not JSON."""
-    text = read_text(path, error)
+    return parse_json(read_text(path, error), str(path), error)
+
+
+def parse_json(text: str, name: str, error: type[Exception]) -> Any:
+    """``name`` tells the reader which text is meant."""
     try:
-        return json.loads(text)
+        value = json.loads(text)
+        if "\\ud" in text.lower():
+            json.dumps(value, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise error(f"{name} holds half a character (an unpaired surrogate), which cannot be saved") from exc
     except ValueError as exc:
-        raise error(f"{path} is not valid JSON: {exc}") from exc
+        raise error(f"{name} is not valid JSON: {exc}") from exc
+    return value
