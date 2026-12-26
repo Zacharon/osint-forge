@@ -48,6 +48,8 @@ def check_case_shape(case: Any) -> None:
             raise InvalidRequest(f"case.{key} must be a list of objects")
     if any(not isinstance(s.get("source_id"), str) for s in case.get("sources", [])):
         raise InvalidRequest("every source needs a string source_id")
+    if any(not isinstance(e.get("entity_id"), str) for e in case.get("entities", [])):
+        raise InvalidRequest("every entity needs a string entity_id")
 
 
 def case_hash(case: dict[str, Any]) -> str:

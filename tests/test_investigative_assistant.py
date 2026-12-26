@@ -276,6 +276,15 @@ class OperationalTests(_Base):
         denied = [r for r in self.svc.receipts() if r["outcome"] == "denied"]
         self.assertGreaterEqual(len(denied), 3)
 
+    def test_malformed_arguments_do_not_skip_the_denial_receipt(self) -> None:
+        adapter = AgentToolAdapter(self.svc, AGENT)
+        for count, arguments in enumerate(([["url", "x"]], [1], "x", 5), start=1):
+            with self.subTest(arguments=arguments):
+                self.assertEqual(adapter.call("investigation.live_fetch", arguments)["error"]["code"], "denied")
+                denied = [r for r in self.svc.receipts() if (r["action"], r["outcome"]) == ("live_fetch", "denied")]
+                self.assertEqual(len(denied), count)
+        self.assertEqual(adapter.call("investigation.status", [1])["error"]["code"], "invalid_request")
+
     def test_agent_cannot_approve_and_review_is_bound_to_hash(self) -> None:
         job = self.ask("Q1")
         finding_hash = job["finding_hash"]
@@ -405,6 +414,15 @@ class ReviewRegressionTests(_Base):
             self.assertEqual(probe.conn.execute("SELECT COUNT(*) FROM cases").fetchone()[0], 0)
         finally:
             probe.close()
+
+    def test_a_file_that_is_not_a_case_does_not_skip_the_question_gate(self) -> None:
+        path = self.tmp / "case.json"
+        path.write_text("[]", encoding="utf-8")
+        question = json.dumps(dict(self.q["Q1"], note="follow up with tips@example.invalid"))
+        argv = ["--db", str(self.db), "ask", "--case-id", "c", "--case-file", str(path), "--question-json", question, "--key", "x"]
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(investigation_main(argv), 3)
+        self.assertEqual([r["outcome"] for r in self.svc.receipts() if r["action"] == "submit"], ["denied"])
 
     def test_name_only_endpoint_does_not_start_a_path_search(self) -> None:
         question = dict(self.q["Q1"], **{"from": {"name": "Harbor Relief Foundation"}})
@@ -747,7 +765,7 @@ class RecheckRegressionTests(_Base):
         job = self.ask("Q1")["job_id"]
         path = self.tmp / "case.json"
         # The empty object has the right shape, so the finding is checked against it and fails with exit 6.
-        for text, expected in (("[]", 2), ('{"sources": [1]}', 2), ('{"sources": [{}]}', 2), ("{}", 6)):
+        for text, expected in (("[]", 2), ('{"sources": [1]}', 2), ('{"sources": [{}]}', 2), ('{"entities": [{}]}', 2), ("{}", 6)):
             path.write_text(text, encoding="utf-8")
             with self.subTest(case=text), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(investigation_main(["--db", str(self.db), "verify", "--job", job, "--case-file", str(path)]), expected)

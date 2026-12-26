@@ -61,6 +61,7 @@ CASES: dict[str, dict[str, list[str]]] = {
         "discover-sources: hub address is broken": ["discover-sources", "--hub-url", "https://[hub/", "--hub-id", "h"],
         "discover-sources: missing page": [*DISCOVER, "nope.html"],
         "discover-sources: page is not text": [*DISCOVER, "bytes.json"],
+        "discover-sources: page has a broken address": [*DISCOVER, "broken_link.html"],
         "discover-sources: missing snapshot": [*DISCOVER, "object.json", "--previous-snapshot", "nope.json"],
         "discover-sources: snapshot is not JSON": [*DISCOVER, "object.json", "--previous-snapshot", "broken.json"],
         "discover-sources: snapshot is a list": [*DISCOVER, "object.json", "--previous-snapshot", "list.json"],
@@ -173,6 +174,7 @@ class CommandRefusalTests(unittest.TestCase):
         Path("broken.json").write_text("{", encoding="utf-8")
         Path("list.json").write_text("[]", encoding="utf-8")
         Path("object.json").write_text("{}", encoding="utf-8")
+        Path("broken_link.html").write_text('<a href="https://[bad/">x</a>', encoding="utf-8")
         Path("numbers.json").write_text('{"sources": [1], "links": [1]}', encoding="utf-8")
         Path("bytes.json").write_bytes(b"\xff\xfe\x00\x81")
         Path("text.db").write_text("This is text and not a database. " * 40, encoding="utf-8")

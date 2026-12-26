@@ -21,7 +21,7 @@ def sha256_file(path: str | Path) -> str:
 
 
 class StoreOpenError(sqlite3.DatabaseError):
-    """The given path cannot be opened as a mission database. Raised before any mission work starts."""
+    """The given path cannot be used as a mission database. Raised before any mission work starts."""
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ class MissionStore:
             self.conn.execute("PRAGMA foreign_keys = ON")
             self.initialize_schema()
         except sqlite3.DatabaseError as exc:
-            raise StoreOpenError(f"cannot open database {self.db_path}: {exc}") from exc
+            raise StoreOpenError(f"cannot use database {self.db_path}: {exc}") from exc
 
     def initialize_schema(self) -> None:
         self.conn.executescript(

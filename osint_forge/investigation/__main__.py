@@ -1,6 +1,6 @@
 """Human CLI for the investigative assistant. Prints JSON.
 
-Exit codes: 0 ok, 1 other failure (such as a database that cannot be opened), 2 invalid request, 3 denied,
+Exit codes: 0 ok, 1 other failure (such as a database that cannot be used), 2 invalid request, 3 denied,
 4 conflict, 5 not found, 6 verification failed.
 """
 
@@ -32,7 +32,7 @@ def _open(db: str) -> InvestigationService:
     try:
         return InvestigationService(db)
     except sqlite3.Error as exc:
-        raise DatabaseUnavailable(f"cannot open database {db}: {exc}") from exc
+        raise DatabaseUnavailable(f"cannot use database {db}: {exc}") from exc
 
 
 def _json(text: str, option: str) -> Any:
@@ -65,19 +65,18 @@ def _filter(text: str) -> tuple[str, str]:
 
 def _question(args: argparse.Namespace) -> tuple[str, dict]:
     case = load_case_file(args.case_file) if getattr(args, "case_file", None) else None
-    if case is not None and not isinstance(case, dict):
-        raise InvalidRequest("the case file must hold a JSON object")
+    fields = case if isinstance(case, dict) else {}  # ingest refuses any other shape, after the question passed its gate
     if args.question_json:
         question = _json(args.question_json, "--question-json")
     elif case and args.question_id:
-        questions = case.get("questions")
+        questions = fields.get("questions")
         matches = [q for q in questions if isinstance(q, dict) and q.get("question_id") == args.question_id] if isinstance(questions, list) else []
         if not matches:
             raise InvalidRequest(f"question {args.question_id} not in case file")
         question = matches[0]
     else:
         raise InvalidRequest("give --question-json, or --case-file with --question-id")
-    case_id = args.case_id or (case.get("case_id") if case else None)
+    case_id = args.case_id or fields.get("case_id")
     if not case_id:
         raise InvalidRequest("give --case-id or --case-file")
     return case_id, question

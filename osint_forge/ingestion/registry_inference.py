@@ -203,7 +203,7 @@ class SourceDiscoveryEngine:
         try:
             links = extract_links_from_html(html, hub=hub, skip_same_host=hub.kind != "github_list")
         except ValueError as exc:  # urllib cannot split an address such as https://[bad/
-            raise SourceDiscoveryError(f"the page or its hub has a web address that cannot be read: {exc}") from exc
+            raise SourceDiscoveryError(f"the links on the page cannot be read: {exc}") from exc
         proposals = infer_registry_proposals(links)
         return SourceGraphSnapshot(hub=hub, captured_at=captured_at or date.today().isoformat(), links=links, proposals=proposals)
 

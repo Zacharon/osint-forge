@@ -78,9 +78,12 @@ class AgentToolAdapter:
         self.principal = principal
 
     def call(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
-        if not isinstance(args or {}, dict):
-            return {"ok": False, "error": {"code": "invalid_request", "message": "arguments must be an object"}}
-        args = dict(args or {})
+        try:
+            args = dict(args or {})
+        except (TypeError, ValueError):
+            if name in _NAMES:
+                return {"ok": False, "error": {"code": "invalid_request", "message": "arguments must be an object"}}
+            args = {}  # an action agents may not take is still denied and logged below
         try:
             if name not in _NAMES:
                 action = name.split(".", 1)[-1]
