@@ -53,6 +53,17 @@ class UsgsIngestionTests(unittest.TestCase):
         self.assertEqual(quake.properties["severity"], 61)
         self.assertEqual(quake.provenance[0].locator, "usgs:us7000fx01")
 
+    def test_a_malformed_feature_does_not_lose_the_rest_of_the_feed(self) -> None:
+        data = feed()
+        feature(data, "us7000fx01")["properties"] = ["not", "an", "object"]
+        feature(data, "ak0fx02")["geometry"] = "not an object"
+        feature(data, "us7000fx03")["properties"]["mag"] = 10**400
+        summary = ingest_usgs_feed(self.store, data, retrieved_at=RETRIEVED)
+        self.assertEqual(summary.created, 2)
+        self.assertIn({"id": "us7000fx01", "reason": "invalid-properties"}, summary.rejected)
+        self.assertIn({"id": "ak0fx02", "reason": "missing-coordinates"}, summary.rejected)
+        self.assertIsNone(self.store.get_object("event:usgs-us7000fx03").properties["magnitude"])
+
     def test_reload_is_a_no_op_and_corrections_revise(self) -> None:
         ingest_usgs_feed(self.store, feed(), retrieved_at=RETRIEVED)
         again = ingest_usgs_feed(self.store, feed(), retrieved_at="2026-10-18T07:00:00Z")
@@ -269,6 +280,14 @@ class UsgsCliTests(unittest.TestCase):
         self.assertTrue(entry.enabled and entry.live_capable)
         self.assertFalse(entry.live_enabled_default)
         self.assertEqual(entry.pii_risk, "low")
+
+    def test_a_feed_is_saved_once_however_many_features_it_has(self) -> None:
+        store = SQLiteOntologyStore(":memory:")
+        statements: list[str] = []
+        store.conn.set_trace_callback(statements.append)
+        self.assertEqual(ingest_usgs_feed(store, feed(), retrieved_at=RETRIEVED).created, 4)
+        self.assertEqual(statements.count("COMMIT"), 1)
+        store.close()
 
     def test_file_run_loads_fixture(self) -> None:
         with mock.patch("builtins.print") as printed:

@@ -70,7 +70,7 @@ def _finite(value: Any) -> float | None:
         return None
     try:
         number = float(value)
-    except ValueError:
+    except (ValueError, OverflowError):
         return None
     return number if number == number and abs(number) != float("inf") else None
 
@@ -127,7 +127,8 @@ def feature_to_event(feature: dict[str, Any], retrieved_at: str) -> OntologyObje
     if feature_id is None:
         raise UsgsFeedError("missing-stable-id")
     props = feature.get("properties") or {}
-    coords = (feature.get("geometry") or {}).get("coordinates")
+    geometry = feature.get("geometry")
+    coords = geometry.get("coordinates") if isinstance(geometry, dict) else None
     if not isinstance(coords, list) or len(coords) < 2:
         raise UsgsFeedError("missing-coordinates")
     lon, lat = _finite(coords[0]), _finite(coords[1])
@@ -199,6 +200,16 @@ def ingest_usgs_feed(
     if len(features) > MAX_FEATURES:
         raise UsgsFeedError(f"USGS feed has more than {MAX_FEATURES} features")
     summary = IngestSummary(retrieved_at=retrieved_at or utc_now())
+    # One save for the whole feed. A save per feature waits for the disk hundreds of times.
+    with store.batch():
+        accepted = _write_features(store, features, summary, actor)
+    if features and accepted == 0:
+        raise UsgsFeedError("USGS feed contained no acceptable records")
+    return summary
+
+
+def _write_features(store: OntologyStore, features: list[Any], summary: IngestSummary, actor: str) -> int:
+    """Write each feature, count the outcome in ``summary`` and return how many were acceptable."""
     accepted = 0
     for feature in features:
         feature_id = _feature_id(feature)
@@ -206,6 +217,9 @@ def ingest_usgs_feed(
             summary.rejected.append({"id": "", "reason": "missing-stable-id"})
             continue
         props = feature.get("properties") or {}
+        if not isinstance(props, dict):
+            summary.rejected.append({"id": feature_id, "reason": "invalid-properties"})
+            continue
         updated = _iso_from_ms(props.get("updated"))
         if updated is None:
             summary.rejected.append({"id": feature_id, "reason": "invalid-source-update-time"})
@@ -250,9 +264,7 @@ def ingest_usgs_feed(
             summary.created += 1
         else:
             summary.revised += 1
-    if features and accepted == 0:
-        raise UsgsFeedError("USGS feed contained no acceptable records")
-    return summary
+    return accepted
 
 
 def fetch_usgs_feed(url: str = USGS_FEED_URL, *, timeout: float = 30.0) -> dict[str, Any]:
