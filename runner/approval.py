@@ -204,7 +204,7 @@ class GovernedReviewPromoter:
         for name, step in steps.items():
             try:
                 step()
-            except (ReviewDecisionError, ArtifactLedgerError, OSError) as exc:
+            except (ValueError, ArtifactLedgerError, OSError) as exc:
                 problems.append(f"the {name} was not updated: {exc}")
         if problems:
             raise DecisionSavedError(f"the decision was saved, but {'; '.join(problems)}")
