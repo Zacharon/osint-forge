@@ -233,11 +233,24 @@ class GovernedRunnerApprovalTests(unittest.TestCase):
             path.mkdir()
             return path
 
+        def misname_summary(root: Path) -> Path:
+            path = next((root / "runs").glob("*/artifact_summary.md"))
+            refresh = GovernedReviewPromoter._refresh_artifact_summary
+
+            def with_a_bad_name(promoter: GovernedReviewPromoter, *, run_state_path: Path, run_state: dict) -> None:
+                refresh(promoter, run_state_path=run_state_path, run_state={**run_state, "artifact_summary_path": "a\0b"})
+
+            patch = mock.patch.object(GovernedReviewPromoter, "_refresh_artifact_summary", with_a_bad_name)
+            patch.start()
+            self.addCleanup(patch.stop)
+            return path
+
         for damage, part in (
             (break_state, "the project-wide state was not updated"),
             (block_state, "the project-wide state was not updated"),
             (block_summary, "the artifact summary was not updated"),
             (break_ledger, "the artifact ledger was not updated"),
+            (misname_summary, "the artifact summary was not updated"),
         ):
             with self.subTest(damage.__name__), tempfile.TemporaryDirectory() as tmp:
                 tmp_path = Path(tmp)
