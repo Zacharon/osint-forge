@@ -28,6 +28,8 @@ Each registry entry declares:
 - `raw_payload_retention`
 - `notes`
 
+`operator_approval_required` and `live_enabled_default` are labels for the reader. They do not change the live gate, which is always at its strictest: every live run needs `--live` and `--confirm-live`, and the source must have `enabled` and `live_capable` set.
+
 ## Checking the registry
 
 `python -m osint_forge.ingestion.check_registry [file]` checks a registry offline against [`schemas/source_registry.schema.json`](../schemas/source_registry.schema.json) and the loader's own rules:

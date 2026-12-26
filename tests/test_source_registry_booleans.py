@@ -55,6 +55,21 @@ class SourceRegistryBooleanTests(unittest.TestCase):
                 with self.assertRaisesRegex(SourceRegistryError, f"missing fields: {flag}"):
                     SourceRegistry.load(self.path)
 
+    def test_two_approval_settings_are_labels_and_never_open_the_live_gate(self):
+        for approval in (False, True):
+            for default in (False, True):
+                with self.subTest(operator_approval_required=approval, live_enabled_default=default):
+                    flags = {"enabled": True, "live_capable": True, "operator_approval_required": approval, "live_enabled_default": default}
+                    self.save(dict(self.entry, **flags))
+                    registry = SourceRegistry.load(self.path)
+                    source_id = self.entry["source_id"]
+                    with self.assertRaisesRegex(SourceRegistryError, "requires --live"):
+                        registry.assert_live_allowed(source_id, explicit_live=False, confirm_live=True)
+                    with self.assertRaisesRegex(SourceRegistryError, "requires --confirm-live"):
+                        registry.assert_live_allowed(source_id, explicit_live=True, confirm_live=False)
+                    entry = registry.assert_live_allowed(source_id, explicit_live=True, confirm_live=True)
+                    self.assertEqual(entry.source_id, source_id)
+
     def test_service_initialization_propagates_invalid_default_registry(self):
         self.save(dict(self.entry, enabled="false"))
         with chdir(self.root), self.assertRaisesRegex(SourceRegistryError, "enabled must be a boolean"):
