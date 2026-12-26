@@ -32,7 +32,7 @@ SCENARIOS = {
     "ruff finds only a folder named like a Python file": (f"{GOOD_RUFF}\n{GOOD_NODE}\nfiles='C:/repo.py/pyproject.toml'", WORKFLOW, [PUSH], "no Python files"),
     "node runs an empty file": (f"{GOOD_RUFF}\nnode() {{ return 0; }}", WORKFLOW, [PUSH], "no dashboard test ran"),
     "node skips every test": (f"{GOOD_RUFF}\nnode() {{ echo 'ℹ tests 2'; echo 'ℹ pass 0'; echo 'ℹ skipped 2'; }}", WORKFLOW, [PUSH], "no dashboard test ran"),
-    "node skips a test named pass 1": (f"{GOOD_RUFF}\nnode() {{ echo '﹣ pass 1 (0.2ms) # SKIP'; echo 'ℹ pass 0'; }}", WORKFLOW, [PUSH], "no dashboard test ran"),
+    "node skips a test named pass 1": (f"{GOOD_RUFF}\nnode() {{ echo '﹣ pass 1 (0.2ms) # SKIP'; echo '﹣ # pass 1 (0.2ms) # SKIP'; echo '﹣ ℹ pass 1 (0.2ms) # SKIP'; echo 'ℹ pass 0'; }}", WORKFLOW, [PUSH], "no dashboard test ran"),
     "node reports in the older format": (f"{GOOD_RUFF}\nnode() {{ echo '# tests 2'; echo '# pass 2'; }}", WORKFLOW, [PUSH], None),
     "another ruff version": (RUFF.format(version="9.8.70", check="echo ok") + f"\n{GOOD_NODE}", WORKFLOW, [PUSH], "ruff 9.8.7 is missing"),
     "no node": (GOOD_RUFF, WORKFLOW, [PUSH], "node is missing"),

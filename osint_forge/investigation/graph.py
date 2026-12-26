@@ -237,7 +237,7 @@ class CaseGraph:
             if not isinstance(raw.get("kind"), str) or raw["kind"] not in SOURCE_KINDS:
                 raise InvalidRequest(f"unsupported source kind for {source_id}")
             reliability = raw.get("reliability")
-            if not isinstance(reliability, (int, float)) or not 0.0 <= float(reliability) <= 1.0:
+            if isinstance(reliability, bool) or not isinstance(reliability, (int, float)) or not 0 <= reliability <= 1:
                 raise InvalidRequest(f"reliability must be within [0, 1] for {source_id}")
             text = raw.get("text")
             if not isinstance(text, str) or not text.strip():
@@ -636,7 +636,7 @@ def _amount_in_quote(quote: str, amount: Any) -> bool:
         return True
     if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount < 0:
         return False
-    text = str(int(amount)) if float(amount).is_integer() else str(amount)
+    text = str(int(amount)) if isinstance(amount, float) and amount.is_integer() else str(amount)
     return re.search(rf"(?<![\d.,+\-]){re.escape(text)}(?![\d]|[.,]\d|[eE][+\-]?\d)", quote) is not None
 
 
