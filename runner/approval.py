@@ -129,7 +129,8 @@ class GovernedReviewPromoter:
 
         self._validate_payload("review_decision.schema.json", review_decision_payload)
 
-        # Files are written only after every check in this method. The ledger is checked last, when it is appended to.
+        # Files are written only after every check, so a refusal leaves nothing behind.
+        self._check_ledger()
         files: list[tuple[Path, str]] = []
         if execution_plan_path:
             execution_plan_payload = self._build_execution_plan(
@@ -162,9 +163,11 @@ class GovernedReviewPromoter:
             updated_run_state["revision_note_path"] = str(revision_note_path)
         self._validate_payload("run_state.schema.json", updated_run_state)
         files.append((run_state_path, self._to_json(updated_run_state)))
-        files.extend(self._project_current_file(run_id, updated_run_state))
+        self._project_current_file(run_id, updated_run_state)
 
         self._write_files(files)
+        # Looked up again: another run may have become the current one while these files were written.
+        self._write_files(self._project_current_file(run_id, updated_run_state))
         self._refresh_artifact_summary(run_state_path=run_state_path, run_state=updated_run_state)
         try:
             self._append_review_ledger(
@@ -177,7 +180,7 @@ class GovernedReviewPromoter:
                 execution_plan_path=execution_plan_path,
             )
         except ArtifactLedgerError as exc:
-            raise ReviewDecisionError(f"artifact ledger append failed: {exc}") from exc
+            raise ReviewDecisionError(f"the decision was saved, but the artifact ledger append failed: {exc}") from exc
 
         return ReviewDecisionResult(
             run_id=run_id,
@@ -187,6 +190,12 @@ class GovernedReviewPromoter:
             execution_plan_path=execution_plan_path,
             revision_note_path=revision_note_path,
         )
+
+    def _check_ledger(self) -> None:
+        try:
+            self.ledger.read_records()
+        except ArtifactLedgerError as exc:
+            raise ReviewDecisionError(f"review promotion refused by the artifact ledger: {exc}") from exc
 
     def _append_review_ledger(
         self,

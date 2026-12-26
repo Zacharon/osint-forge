@@ -15,9 +15,10 @@ HOOK = ROOT / ".githooks" / "pre-push"
 PUSH = f"refs/heads/topic {'a' * 40} refs/heads/topic {'0' * 40}"
 DELETE = f"(delete) {'0' * 40} refs/heads/topic {'a' * 40}"
 WORKFLOW = "steps:\r\n  - run: pipx run --spec ruff==9.8.7 ruff check .\r\n"
-RUFF = 'ruff() {{ if [ "$1" = "--version" ]; then echo "ruff {version}"; else {check}; fi; }}'
+FILES = r"C:/repo/pyproject.toml\r\nC:/repo/osint_forge/main.py"
+RUFF = 'ruff() {{ case "$*" in --version) echo "ruff {version}" ;; *--show-files*) printf "%b" "$files" ;; *) {check} ;; esac; }}'
 GOOD_RUFF = RUFF.format(version="9.8.7", check='echo "All checks passed!"')
-GOOD_NODE = "node() { return 0; }"
+GOOD_NODE = 'node() { echo "tests 2"; echo "pass 2"; echo "fail 0"; }'
 BAD_NODE = "node() { return 1; }"
 
 # name: (stand-ins for the tools, workflow file, pushed refs, words the refusal must contain; None means the push passes)
@@ -26,7 +27,10 @@ SCENARIOS = {
     "a longer version line still matches": (RUFF.format(version="9.8.7 (abc 2026-01-01)", check="echo ok") + f"\n{GOOD_NODE}", WORKFLOW, [PUSH], None),
     "ruff fails": (RUFF.format(version="9.8.7", check='echo "B006 bad default"; return 1') + f"\n{GOOD_NODE}", WORKFLOW, [PUSH], "B006 bad default"),
     "node fails": (f"{GOOD_RUFF}\n{BAD_NODE}", WORKFLOW, [PUSH], "the dashboard test failed"),
-    "ruff finds no files": (RUFF.format(version="9.8.7", check='echo "warning: No Python files found"') + f"\n{GOOD_NODE}", WORKFLOW, [PUSH], "no Python files"),
+    "ruff finds only pyproject.toml": (f"{GOOD_RUFF}\n{GOOD_NODE}\nfiles='C:/my.python/pyproject.toml'", WORKFLOW, [PUSH], "no Python files"),
+    "ruff finds nothing": (f"{GOOD_RUFF}\n{GOOD_NODE}\nfiles=''", WORKFLOW, [PUSH], "no Python files"),
+    "node runs an empty file": (f"{GOOD_RUFF}\nnode() {{ return 0; }}", WORKFLOW, [PUSH], "no dashboard test ran"),
+    "node skips every test": (f"{GOOD_RUFF}\nnode() {{ echo 'tests 2'; echo 'pass 0'; echo 'skipped 2'; }}", WORKFLOW, [PUSH], "no dashboard test ran"),
     "another ruff version": (RUFF.format(version="9.8.70", check="echo ok") + f"\n{GOOD_NODE}", WORKFLOW, [PUSH], "ruff 9.8.7 is missing"),
     "no node": (GOOD_RUFF, WORKFLOW, [PUSH], "node is missing"),
     "no version in CI": (f"{GOOD_RUFF}\n{GOOD_NODE}", "steps: []\r\n", [PUSH], "found no ruff version"),
@@ -35,7 +39,7 @@ SCENARIOS = {
 }
 # Starting programs is slow on Windows and this test runs before every push there. CI runs on Linux and tries them all.
 if os.name == "nt":
-    SCENARIOS = {name: SCENARIOS[name] for name in ("both checks pass", "ruff fails", "only a deletion")}
+    SCENARIOS = {name: SCENARIOS[name] for name in ("both checks pass", "ruff fails", "node runs an empty file", "only a deletion")}
 
 
 def find_sh() -> str | None:
@@ -62,7 +66,7 @@ class PrePushHookTests(unittest.TestCase):
                 (folder / ".github" / "workflows").mkdir(parents=True)
                 (folder / ".github" / "workflows" / "ci.yml").write_bytes(workflow.encode("utf-8"))
                 (folder / "refs").write_bytes("".join(f"{line}\n" for line in refs).encode("utf-8"))
-                script.append(f"(cd {number}\n{tools}\n. '{HOOK.as_posix()}') <{number}/refs >{number}/out 2>&1; echo $? >{number}/code")
+                script.append(f"(cd {number}\nfiles='{FILES}'\n{tools}\n. '{HOOK.as_posix()}') <{number}/refs >{number}/out 2>&1; echo $? >{number}/code")
             subprocess.run([str(shell), "-c", "\n".join(script)], cwd=directory, check=True, capture_output=True, timeout=60)
             for number, (name, (_, _, _, refusal)) in enumerate(SCENARIOS.items()):
                 with self.subTest(name):

@@ -103,7 +103,7 @@ def usgs_source_url(value: Any) -> str:
 def severity_from_magnitude(magnitude: float | None) -> int:
     if magnitude is None:
         return 15
-    return max(0, min(100, round(magnitude / 9.5 * 100)))
+    return round(max(0, min(100, magnitude / 9.5 * 100)))
 
 
 def _feature_id(feature: Any) -> str | None:
@@ -293,6 +293,11 @@ def _read_feed(args: argparse.Namespace) -> Any:
         raise UsgsFeedError(f"{args.file} is not valid JSON: {exc}") from exc
 
 
+def _refuse(exc: Exception) -> int:
+    print(f"usgs error: {exc}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     from osint_forge.ontology import PostgresOntologyStore, SQLiteOntologyStore
 
@@ -310,13 +315,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         feed = _read_feed(args)
         store = SQLiteOntologyStore(args.db) if args.db else PostgresOntologyStore(args.database_url)
-        try:
-            summary = ingest_usgs_feed(store, feed)
-        finally:
-            store.close()
     except (OSError, UnicodeError, json.JSONDecodeError, UsgsFeedError, OntologyError, SourceRegistryError, sqlite3.Error) as exc:
-        print(f"usgs error: {exc}", file=sys.stderr)
-        return 1
+        return _refuse(exc)
+    # From here on only a bad feed is a refusal. The whole feed is saved or nothing is, and other errors stay visible.
+    try:
+        summary = ingest_usgs_feed(store, feed)
+    except (UsgsFeedError, OntologyError) as exc:
+        return _refuse(exc)
+    finally:
+        store.close()
     print(json.dumps(summary.to_dict(), indent=2))
     return 0
 

@@ -48,8 +48,13 @@ done
 [ -n "$lint" ] || refused "ruff $version is missing. Install it with: python -m pip install ruff==$version"
 command -v node >/dev/null 2>&1 || refused "node is missing, so the dashboard test cannot run"
 
+# Both tools succeed when they find nothing to check. pyproject.toml alone also counts as a file for ruff.
+# shellcheck disable=SC2086
+case $($lint check --show-files . 2>/dev/null) in
+  *.py | *.py[!a-z]*) ;;
+  *) refused "ruff found no Python files to check" ;;
+esac
 # shellcheck disable=SC2086
 report=$($lint check . 2>&1) || { echo "$report" >&2; refused "ruff check failed"; }
-# ruff passes when it finds nothing to check.
-case $report in *"No Python files found"*) refused "ruff found no Python files to check" ;; esac
-node tests/test_dashboard_presentation.cjs || refused "the dashboard test failed"
+report=$(node tests/test_dashboard_presentation.cjs 2>&1) || { echo "$report" >&2; refused "the dashboard test failed"; }
+case $report in *"pass "[1-9]*) ;; *) refused "no dashboard test ran" ;; esac
