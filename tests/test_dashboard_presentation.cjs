@@ -56,14 +56,8 @@ function openDashboard() {
   const errorClasses = errorAttributes.match(/\bclass="([^"]*)"/)?.[1] ?? "";
   errorClasses.split(/\s+/).filter(Boolean).forEach((name) => errorState.classList.add(name));
   errorState.textContent = errorMessage;
-  let onLoad;
-  runInNewContext(script, {
-    document,
-    window,
-    Option: makeElement,
-    setTimeout(callback) { onLoad = callback; },
-  }, { filename: scriptName });
-  onLoad();
+  // No timers here on purpose: the page must be drawn when its script ends.
+  runInNewContext(script, { document, window, Option: makeElement }, { filename: scriptName });
   return { element, window };
 }
 

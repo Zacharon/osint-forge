@@ -310,7 +310,7 @@ window.addEventListener("error", () => {
   el("errorState").classList.remove("hidden");
 });
 
-setTimeout(render, 180);
+render();
 
 function hydrateFilters() {
   hydrateSelect("sourceFilter", unique(state.events.map((event) => event.source)));
