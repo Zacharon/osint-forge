@@ -4,6 +4,7 @@ import copy
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 import uuid
@@ -277,9 +278,18 @@ class UsgsCliTests(unittest.TestCase):
             fetch.assert_not_called()
         self.assertEqual(error.getvalue(), "usgs error: live ingestion requires --confirm-live\n")
 
-    def test_a_programming_error_is_not_reported_as_a_bad_feed(self) -> None:
-        with mock.patch.object(usgs, "ingest_usgs_feed", side_effect=ValueError("bug")), self.assertRaisesRegex(ValueError, "bug"):
-            usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])
+    def test_an_error_after_the_feed_was_read_is_not_reported_as_a_bad_feed(self) -> None:
+        # Closing comes after the feed was saved, so an error there must not look like nothing was loaded.
+        for target, name in ((usgs, "ingest_usgs_feed"), (SQLiteOntologyStore, "upsert_object"), (SQLiteOntologyStore, "close")):
+            for error in (ValueError("bug"), sqlite3.ProgrammingError("bug"), OSError("bug")):
+                with self.subTest(name=name, error=type(error).__name__), mock.patch.object(target, name, side_effect=error):
+                    with self.assertRaisesRegex(type(error), "bug"):
+                        usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])
+
+    def test_severity_stays_between_0_and_100(self) -> None:
+        for magnitude, severity in ((None, 15), (-1.0, 0), (0.0, 0), (5.0, 53), (9.5, 100), (12.0, 100), (1e308, 100)):
+            with self.subTest(magnitude=magnitude):
+                self.assertEqual(severity_from_magnitude(magnitude), severity)
 
     def test_a_refused_file_is_named(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

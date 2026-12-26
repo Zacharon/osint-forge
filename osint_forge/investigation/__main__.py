@@ -35,11 +35,11 @@ def _open(db: str) -> InvestigationService:
         raise DatabaseUnavailable(f"cannot use database {db}: {exc}") from exc
 
 
-def _json(text: str, option: str) -> Any:
+def _arguments(text: str) -> Any:
     try:
         return json.loads(text)
-    except ValueError as exc:
-        raise InvalidRequest(f"{option} is not valid JSON: {exc}") from exc
+    except ValueError:
+        return text  # the adapter refuses plain text, and still records a forbidden action
 
 
 def _above_zero(text: str) -> int:
@@ -67,10 +67,15 @@ def _question(args: argparse.Namespace) -> tuple[str, dict]:
     case = load_case_file(args.case_file) if getattr(args, "case_file", None) else None
     fields = case if isinstance(case, dict) else {}  # ingest refuses any other shape, after the question passed its gate
     if args.question_json:
-        question = _json(args.question_json, "--question-json")
+        try:
+            question = json.loads(args.question_json)
+        except ValueError as exc:
+            raise InvalidRequest(f"--question-json is not valid JSON: {exc}") from exc
     elif case and args.question_id:
         questions = fields.get("questions")
-        matches = [q for q in questions if isinstance(q, dict) and q.get("question_id") == args.question_id] if isinstance(questions, list) else []
+        if not isinstance(questions, list) or not all(isinstance(q, dict) and "question_id" in q for q in questions):
+            raise InvalidRequest("the case file needs a list of questions, each with a question_id")
+        matches = [q for q in questions if q["question_id"] == args.question_id]
         if not matches:
             raise InvalidRequest(f"question {args.question_id} not in case file")
         question = matches[0]
@@ -203,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 - over the limit b
             return 0 if result["ok"] else 6
         else:  # agent-call
             adapter = AgentToolAdapter(svc, Principal(kind="agent", actor_id=args.agent_id))
-            result = adapter.call(args.tool, _json(args.args, "--args"))
+            result = adapter.call(args.tool, _arguments(args.args))
             print(json.dumps(result, indent=2, sort_keys=True))
             return 0 if result["ok"] else 3 if result["error"]["code"] == "denied" else 1
         print(json.dumps(result, indent=2, sort_keys=True))
