@@ -147,12 +147,3 @@ class CaseFileManifest:
             "parent_hash": self.parent.content_hash() if self.parent else None,
         }
         return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode("utf-8")).hexdigest()
-
-    def to_case_file_entry(self) -> dict[str, Any]:
-        return {
-            "mission_id": self.mission_id,
-            "manifest_hash": self.content_hash(),
-            "locked": self.locked,
-            "schema_versions": {name: schema.version for name, schema in sorted(self.schemas.items())},
-            "amendments": [record.__dict__ for record in self.amendment_log],
-        }
