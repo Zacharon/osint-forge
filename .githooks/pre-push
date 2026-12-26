@@ -49,15 +49,17 @@ done
 command -v node >/dev/null 2>&1 || refused "node is missing, so the dashboard test cannot run"
 
 # Both tools succeed when they find nothing to check. pyproject.toml alone also counts as a file for ruff.
-newline='
-'
-# shellcheck disable=SC2086
-case $($lint check --show-files . 2>/dev/null)$newline in
-  *.py[[:cntrl:]]*) ;; # the end of a line, with or without a carriage return
-  *) refused "ruff found no Python files to check" ;;
-esac
+python=""
+while read -r file; do
+  case $file in *.py | *.py?) python=1 ;; esac # Windows can add a carriage return
+done <<FILES
+$($lint check --show-files . 2>/dev/null)
+FILES
+[ -n "$python" ] || refused "ruff found no Python files to check"
 # shellcheck disable=SC2086
 report=$($lint check . 2>&1) || { echo "$report" >&2; refused "ruff check failed"; }
 report=$(FORCE_COLOR=0 node tests/test_dashboard_presentation.cjs 2>&1) || { echo "$report" >&2; refused "the dashboard test failed"; }
+newline='
+'
 # Node's summary line starts with one of these signs. The name of a skipped test can hold the same words, but not at the start.
 case $newline$report in *"${newline}ℹ pass "[1-9]* | *"$newline# pass "[1-9]*) ;; *) refused "no dashboard test ran" ;; esac
