@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -32,6 +33,9 @@ SCENARIOS = {
     "only a deletion": (BAD_NODE, WORKFLOW, [DELETE], None),
     "a deletion and a push": (f"{GOOD_RUFF}\n{BAD_NODE}", WORKFLOW, [DELETE, PUSH], "the dashboard test failed"),
 }
+# Starting programs is slow on Windows and this test runs before every push there. CI runs on Linux and tries them all.
+if os.name == "nt":
+    SCENARIOS = {name: SCENARIOS[name] for name in ("both checks pass", "ruff fails", "only a deletion")}
 
 
 def find_sh() -> str | None:
@@ -50,8 +54,8 @@ class PrePushHookTests(unittest.TestCase):
     def test_every_decision(self) -> None:
         shell = find_sh()
         self.assertIsNotNone(shell, "sh is needed to run git hooks")
-        # One shell runs every scenario, because starting programs is slow on Windows. PATH is empty, so no real tool answers.
-        script = ["PATH=/nowhere", 'sed() { /usr/bin/sed "$@"; }']
+        # One shell runs every scenario. PATH is empty, so no real tool answers.
+        script = ["PATH=/nowhere"]
         with tempfile.TemporaryDirectory() as directory:
             for number, (tools, workflow, refs, _) in enumerate(SCENARIOS.values()):
                 folder = Path(directory) / str(number)

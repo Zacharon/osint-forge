@@ -22,8 +22,17 @@ if [ ! -t 0 ]; then
   [ -n "$deletions" ] && [ -z "$pushes" ] && exit 0
 fi
 
-# CI owns the ruff version.
-version=$(sed -n '/ruff==/{s/.*ruff==\([0-9][0-9.]*\).*/\1/p;q;}' .github/workflows/ci.yml)
+# CI owns the ruff version. uvx and pipx may download it.
+version=""
+while read -r line; do
+  case $line in
+    *ruff==[0-9]*)
+      version=${line#*ruff==}
+      version=${version%%[!0-9.]*}
+      break
+      ;;
+  esac
+done <.github/workflows/ci.yml
 [ -n "$version" ] || refused "found no ruff version in .github/workflows/ci.yml"
 
 lint=""
