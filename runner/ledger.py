@@ -73,7 +73,7 @@ class ArtifactLedger:
             return []
         try:
             raw_lines = self.ledger_path.read_text(encoding="utf-8").splitlines()
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             raise ArtifactLedgerError(f"failed to read artifact ledger: {self.ledger_path}") from exc
 
         records: list[dict[str, Any]] = []
