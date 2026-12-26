@@ -19,6 +19,9 @@ osint-forge-investigate = "osint_forge.investigation.__main__:main"
 testpaths = ["tests"]
 pythonpath = ["."]
 
+[tool.setuptools.packages.find]
+include = ["osint_forge*", "runner*"]
+
 [tool.setuptools.package-data]
 "osint_forge.ontology" = ["sql/*.sql", "sql/postgres/*.sql"]
 

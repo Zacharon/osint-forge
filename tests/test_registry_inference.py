@@ -9,6 +9,7 @@ from osint_forge.ingestion.registry_inference import (
     infer_ingestion_method,
     infer_legal,
     infer_source_type,
+    infer_trust_tier,
 )
 
 
@@ -106,6 +107,27 @@ class RegistryInferenceTests(unittest.TestCase):
         self.assertEqual(method, "scrape")
         self.assertEqual(legal_risk, "medium")
         self.assertFalse(legal["scraping_allowed"])
+
+    def test_only_a_real_official_host_gets_the_official_trust_tier(self) -> None:
+        for host, official in (
+            ("attack.mitre.org", True),
+            ("mitre.org", True),
+            ("earthquake.usgs.gov", True),
+            ("www.nasa.gov:443", True),
+            ("nasa.gov.", True),
+            ("nasa.gov.lookalike.example", False),
+            ("notmitre.org", False),
+            ("gov", False),
+            (".gov", False),
+            ("mil.", False),
+        ):
+            link = ExtractedSourceLink(title="A source", url=f"https://{host}/", hub_id="hub", hub_url="https://start.me/p/example")
+            tier, _ = infer_trust_tier(link, "unknown", "low")
+            self.assertEqual(tier == 1, official, host)
+
+    def test_an_unreadable_address_gets_the_lowest_trust_tier(self) -> None:
+        link = ExtractedSourceLink(title="NASA", url="https://[bad.nasa.gov/", hub_id="hub", hub_url="https://start.me/p/example")
+        self.assertEqual(infer_trust_tier(link, "news_events", "low")[0], 4)
 
     def test_snapshot_diff_detects_added_removed_and_recategorized_sources(self) -> None:
         engine = SourceDiscoveryEngine()

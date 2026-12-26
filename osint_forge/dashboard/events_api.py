@@ -43,14 +43,13 @@ def dashboard_events_response(
         mission_id=mission_id,
         source_id=source_id,
         min_confidence=min_confidence,
+        event_type=event_type,
         limit=limit,
     )
     cutoff = _cutoff(time_window_hours)
     events: list[dict[str, Any]] = []
     for row in rows:
         event = sanitize_dashboard_event(row["event"])
-        if event_type and event.get("event_type") != event_type:
-            continue
         if cutoff and not _is_after_cutoff(event, cutoff):
             continue
         events.append(event)

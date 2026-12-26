@@ -216,9 +216,14 @@ class OntologyStore:
         object_type: str | None = None,
         text: str | None = None,
         bbox: tuple[float, float, float, float] | None = None,
+        started_since: str | None = None,
         limit: int = 100,
     ) -> list[OntologyObject]:
-        """Filter by type, label substring, and ``bbox=(min_lon, min_lat, max_lon, max_lat)``."""
+        """Filter by type, label substring, and ``bbox=(min_lon, min_lat, max_lon, max_lat)``.
+
+        ``started_since`` is an ISO date compared as text with ``valid_from``. It also puts the
+        newest first, so ``limit`` drops the oldest objects.
+        """
         clauses: list[str] = []
         params: list[Any] = []
         if object_type:
@@ -231,11 +236,15 @@ class OntologyStore:
             min_lon, min_lat, max_lon, max_lat = bbox
             clauses.append("lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?")
             params.extend([min_lat, max_lat, min_lon, max_lon])
+        if started_since:
+            clauses.append("valid_from >= ?")
+            params.append(started_since)
+        order = "valid_from DESC, id" if started_since else "id"
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         limit = max(1, min(int(limit), 1000))
         rows = self._execute(
             f"""SELECT id, type, label, properties, provenance, lat, lon, valid_from, valid_to
-                FROM ontology_objects {where} ORDER BY id LIMIT {limit}""",  # noqa: S608 - fixed column text and ? placeholders; limit is an int
+                FROM ontology_objects {where} ORDER BY {order} LIMIT {limit}""",  # noqa: S608 - fixed column text and ? placeholders; limit is an int
             params,
         ).fetchall()
         return [self._object_from_row(row) for row in rows]

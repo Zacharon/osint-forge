@@ -34,6 +34,7 @@ Served objects drop provenance `metadata`, which can carry extractor detail. Sou
 How an `event` object becomes a feed event:
 
 - Only `event` objects with a `valid_from` inside the window are included. The window is `hours`, clamped to 24 to 720, default 168.
+- The feed reads at most the 1,000 newest events in the window, then applies the other filters. `sourceStatus` says `truncated` when it reached that limit.
 - An event with `properties.public` set to `false` is never published.
 - `label` becomes `title`, `valid_from` becomes `startedAt`, and `lat`/`lon` become the coordinates. `(0, 0)` stays a mapped point.
 - These properties map directly: `provider`, `source_name`, `source_url`, `source_type`, `source_tier`, `category`, `domain`, `description`, `country_code`, `country_name`, `region`, `location_name`, `severity` (0 to 100), `status`, `verification_status`, `source_published_at`, `last_verified_at`, `updated_at`, `tags`, `strategic_areas`, `affected_chokepoints` and `impact_types`.
