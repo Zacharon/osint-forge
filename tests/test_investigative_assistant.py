@@ -278,12 +278,41 @@ class OperationalTests(_Base):
 
     def test_malformed_arguments_do_not_skip_the_denial_receipt(self) -> None:
         adapter = AgentToolAdapter(self.svc, AGENT)
-        for count, arguments in enumerate(([["url", "x"]], [1], "x", 5), start=1):
+        hashes = set()
+        for count, arguments in enumerate(({}, [["url", "x"]], [1], "x", 5), start=1):
             with self.subTest(arguments=arguments):
                 self.assertEqual(adapter.call("investigation.live_fetch", arguments)["error"]["code"], "denied")
                 denied = [r for r in self.svc.receipts() if (r["action"], r["outcome"]) == ("live_fetch", "denied")]
                 self.assertEqual(len(denied), count)
+                hashes = {r["input_summary"]["params_hash"] for r in denied}
+        self.assertEqual(len(hashes), 5, "different arguments must leave different receipts")
         self.assertEqual(adapter.call("investigation.status", [1])["error"]["code"], "invalid_request")
+
+    def test_a_forbidden_action_with_broken_json_is_denied_and_logged(self) -> None:
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(investigation_main(["--db", str(self.db), "agent-call", "--tool", "investigation.live_fetch", "--args", "{"]), 3)
+        self.assertEqual([r["outcome"] for r in self.svc.receipts() if r["action"] == "live_fetch"], ["denied"])
+
+    def test_a_case_file_with_a_damaged_question_list_is_not_ingested(self) -> None:
+        db, path = self.tmp / "damaged.db", self.tmp / "case.json"
+        argv = ["--db", str(db), "ask", "--case-file", str(path), "--question-id", "Q1", "--key", "x"]
+        for damaged in ([None, *self.case["questions"]], [*self.case["questions"], {}], {"Q1": self.q["Q1"]}, None):
+            path.write_text(json.dumps({**self.case, "questions": damaged}), encoding="utf-8")
+            with self.subTest(questions=str(damaged)[:20]), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(investigation_main(argv), 2)
+        path.write_text(json.dumps(self.case), encoding="utf-8")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(investigation_main(argv), 0)  # nothing was left behind, so the repaired file is new
+
+    def test_verify_fails_a_finding_whose_evidence_has_the_wrong_type(self) -> None:
+        finding = self.ask("Q1")["finding"]
+        self.assertTrue(verify_finding(finding, self.case)["ok"])
+        for part, field, wrong in (("sources", "text", 5), ("entities", "name", 5), ("entities", "registry_id", [1]), ("assertions", "citation", [1])):
+            case = copy.deepcopy(self.case)
+            for record in case[part]:
+                record[field] = wrong
+            with self.subTest(part=part, field=field):
+                self.assertFalse(verify_finding(finding, case)["ok"])
 
     def test_agent_cannot_approve_and_review_is_bound_to_hash(self) -> None:
         job = self.ask("Q1")
@@ -765,7 +794,7 @@ class RecheckRegressionTests(_Base):
         job = self.ask("Q1")["job_id"]
         path = self.tmp / "case.json"
         # The empty object has the right shape, so the finding is checked against it and fails with exit 6.
-        for text, expected in (("[]", 2), ('{"sources": [1]}', 2), ('{"sources": [{}]}', 2), ('{"entities": [{}]}', 2), ("{}", 6)):
+        for text, expected in (("[]", 2), ('{"sources": [1]}', 2), ('{"sources": [{}]}', 2), ('{"entities": [{}]}', 2), ('{"assertions": [{"assertion_id": []}]}', 2), ("{}", 6)):
             path.write_text(text, encoding="utf-8")
             with self.subTest(case=text), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(investigation_main(["--db", str(self.db), "verify", "--job", job, "--case-file", str(path)]), expected)

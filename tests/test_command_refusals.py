@@ -56,6 +56,8 @@ CASES: dict[str, dict[str, list[str]]] = {
         "resume: mission made by live-map": ["resume", "--mission", "m-live"],
         "report: mission made by live-map": ["report", "--mission", "m-live"],
         "events: not a database": ["--db", "text.db", "events"],
+        "events: time window is not a number": ["events", "--time-window-hours", "nan"],
+        "events: time window is too long": ["events", "--time-window-hours", "1e308"],
         "events: missing database folder": ["--db", "nope/forge.db", "events"],
         "discover-sources: hub is not a web address": ["discover-sources", "--hub-url", "ftp://hub.example/", "--hub-id", "h"],
         "discover-sources: hub address is broken": ["discover-sources", "--hub-url", "https://[hub/", "--hub-id", "h"],

@@ -82,8 +82,8 @@ class AgentToolAdapter:
             args = dict(args or {})
         except (TypeError, ValueError):
             if name in _NAMES:
-                return {"ok": False, "error": {"code": "invalid_request", "message": "arguments must be an object"}}
-            args = {}  # an action agents may not take is still denied and logged below
+                return {"ok": False, "error": {"code": "invalid_request", "message": "arguments must be a JSON object"}}
+            args = {"malformed_arguments": args}  # still denied and logged below, with its own hash
         try:
             if name not in _NAMES:
                 action = name.split(".", 1)[-1]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +57,15 @@ def _resume_mission(args: argparse.Namespace, workspace: Path, *, report: bool) 
             return {"status": "report_blocked", "mission_id": args.mission, "reason": str(exc)}
     finally:
         supervisor.store.close()
+
+
+def _hours(text: str) -> float:
+    hours = float(text)
+    try:
+        datetime.now(UTC) - timedelta(hours=hours)
+    except (ValueError, OverflowError) as exc:
+        raise argparse.ArgumentTypeError("give a number of hours that reaches back to a real date") from exc
+    return hours
 
 
 def _live_refusal(args: argparse.Namespace, status: str, reason: Exception) -> dict[str, Any]:
@@ -189,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     events_p.add_argument("--source", default=None)
     events_p.add_argument("--min-confidence", type=float, default=None)
     events_p.add_argument("--event-type", default=None)
-    events_p.add_argument("--time-window-hours", type=float, default=None)
+    events_p.add_argument("--time-window-hours", type=_hours, default=None)
     events_p.add_argument("--limit", type=int, default=500)
 
     discover_p = sub.add_parser("discover-sources", help="Generate disabled source-registry proposals from an OSINT directory hub")
