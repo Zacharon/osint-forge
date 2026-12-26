@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from osint_forge.sqlite_setup import close_on_error
+
 
 def sha256_file(path: str | Path) -> str:
     digest = hashlib.sha256()
@@ -48,9 +50,10 @@ class MissionStore:
         self._lock = threading.RLock()
         try:
             self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
-            self.conn.row_factory = sqlite3.Row
-            self.conn.execute("PRAGMA foreign_keys = ON")
-            self.initialize_schema()
+            with close_on_error(self.conn):
+                self.conn.row_factory = sqlite3.Row
+                self.conn.execute("PRAGMA foreign_keys = ON")
+                self.initialize_schema()
         except sqlite3.DatabaseError as exc:
             raise StoreOpenError(f"cannot use database {self.db_path}: {exc}") from exc
 

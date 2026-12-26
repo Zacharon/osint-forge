@@ -21,6 +21,7 @@ from collections.abc import Callable
 
 from osint_forge.governance.pii_sanitizer import PIISanitizer
 from osint_forge.provenance import sha256_text, stable_hash, utc_now
+from osint_forge.sqlite_setup import close_on_error
 
 from . import assistant
 from .graph import CaseGraph, case_hash, sanitize_case
@@ -126,6 +127,17 @@ class InvestigationService:
     ) -> None:
         self.db_path = str(db_path)
         self.conn = sqlite3.connect(self.db_path, isolation_level=None, timeout=10)
+        with close_on_error(self.conn):
+            self._set_up()
+        self._rev: dict[str, tuple[int | None, int]] = {}
+        self.sleep = sleep or time.sleep
+        self.lease_seconds = float(lease_seconds)
+        self.backoff_base = float(backoff_base)
+        self.clock = clock or time.time
+        self.sanitizer = PIISanitizer(use_spacy=False)
+        self._graphs: dict[str, CaseGraph] = {}
+
+    def _set_up(self) -> None:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA busy_timeout=10000")
         # Switching to WAL can report SQLITE_BUSY without consulting the busy handler when
@@ -141,13 +153,6 @@ class InvestigationService:
         self.conn.executescript(SCHEMA)
         self._migrate()
         self._check_schema()
-        self._rev: dict[str, tuple[int | None, int]] = {}
-        self.sleep = sleep or time.sleep
-        self.lease_seconds = float(lease_seconds)
-        self.backoff_base = float(backoff_base)
-        self.clock = clock or time.time
-        self.sanitizer = PIISanitizer(use_spacy=False)
-        self._graphs: dict[str, CaseGraph] = {}
 
     def close(self) -> None:
         self.conn.close()

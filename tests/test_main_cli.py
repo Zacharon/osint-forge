@@ -1,16 +1,19 @@
 from __future__ import annotations
 
-import gc
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+from osint_forge.api.app import main as api_main
+from osint_forge.investigation import InvestigationService
 from osint_forge.main import main
+from osint_forge.ontology import SQLiteOntologyStore
 from osint_forge.orchestrator.mission_store import MissionStore
 from osint_forge.review.review_cli import main as review_main
 
@@ -217,7 +220,29 @@ class MainCliTests(unittest.TestCase):
         self.assertEqual((code, result["status"]), (1, "database_error"))
         self.assertIn("forge.db", result["reason"])
         self.assertEqual(Path("forge.db").read_bytes(), before)
-        gc.collect()  # lets Windows delete the file
+        Path("forge.db").unlink()  # Windows refuses this while the file is still open
+
+    def test_a_database_that_ends_up_unused_is_closed_again(self) -> None:
+        Path("notes.txt").write_text("not a database, only some text", encoding="utf-8")
+        opened = []
+        connect = sqlite3.connect
+
+        def remember(*args: object, **options: object) -> sqlite3.Connection:
+            opened.append(connect(*args, **options))
+            return opened[-1]
+
+        for store in (MissionStore, SQLiteOntologyStore, InvestigationService):
+            with self.subTest(store=store.__name__):
+                with mock.patch.object(sqlite3, "connect", remember), self.assertRaises(sqlite3.DatabaseError):
+                    store("notes.txt")
+                with self.assertRaisesRegex(sqlite3.ProgrammingError, "closed"):
+                    opened[-1].execute("SELECT 1")
+        with mock.patch.object(sqlite3, "connect", remember), redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(api_main(["--db", "objects.db", "--port", "70000"]), 1)
+        self.assertIn("api error: ", error.getvalue())
+        with self.assertRaisesRegex(sqlite3.ProgrammingError, "closed"):
+            opened[-1].execute("SELECT 1")
+        self.assertEqual(len(opened), 4)
 
 
 if __name__ == "__main__":
