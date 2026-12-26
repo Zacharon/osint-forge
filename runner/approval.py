@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, UTC
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -193,17 +194,18 @@ class GovernedReviewPromoter:
 
     def _finish(self, *, run_state_path: Path, run_state: dict[str, Any], run_id: str, **ledger_entry: Any) -> None:
         """The decision is saved by now, so a problem is reported at the end and stops none of the other steps."""
-        problems = []
-        try:
+        steps: dict[str, Callable[[], None]] = {
             # Looked up again: another run may have become the current one while the decision was written.
-            self._write_files(self._project_current_file(run_id, run_state))
-        except ReviewDecisionError as exc:
-            problems.append(f"the project-wide state was not updated: {exc}")
-        self._refresh_artifact_summary(run_state_path=run_state_path, run_state=run_state)
-        try:
-            self._append_review_ledger(run_id=run_id, **ledger_entry)
-        except ArtifactLedgerError as exc:
-            problems.append(f"the artifact ledger was not updated: {exc}")
+            "project-wide state": lambda: self._write_files(self._project_current_file(run_id, run_state)),
+            "artifact summary": lambda: self._refresh_artifact_summary(run_state_path=run_state_path, run_state=run_state),
+            "artifact ledger": lambda: self._append_review_ledger(run_id=run_id, **ledger_entry),
+        }
+        problems = []
+        for name, step in steps.items():
+            try:
+                step()
+            except (ReviewDecisionError, ArtifactLedgerError, OSError) as exc:
+                problems.append(f"the {name} was not updated: {exc}")
         if problems:
             raise DecisionSavedError(f"the decision was saved, but {'; '.join(problems)}")
 
