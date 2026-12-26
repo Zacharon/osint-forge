@@ -24,11 +24,11 @@ import sys
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, UTC
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 from osint_forge.ingestion.source_registry import SourceRegistry, SourceRegistryError
+from osint_forge.input_files import read_json
 from osint_forge.ontology import OntologyError, OntologyObject, OntologyStore
 from osint_forge.provenance import ProvenanceRef, stable_hash, utc_now
 
@@ -286,11 +286,7 @@ def _read_feed(args: argparse.Namespace) -> Any:
     if args.live:
         SourceRegistry.load(args.registry).assert_live_allowed(SOURCE_ID, explicit_live=True, confirm_live=args.confirm_live)
         return fetch_usgs_feed()
-    text = Path(args.file).read_text(encoding="utf-8")
-    try:
-        return json.loads(text)
-    except ValueError as exc:
-        raise UsgsFeedError(f"{args.file} is not valid JSON: {exc}") from exc
+    return read_json(args.file, UsgsFeedError)
 
 
 def _refuse(exc: Exception) -> int:

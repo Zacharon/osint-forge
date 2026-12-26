@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from osint_forge.input_files import read_json
+
 
 PIIRisk = Literal["low", "medium", "high"]
 
@@ -158,11 +160,11 @@ class SourceRegistry:
     @classmethod
     def load(cls, path: str | Path | None = None) -> SourceRegistry:
         registry_path = Path(path) if path else Path("config") / "source_registry.json"
-        data = json.loads(registry_path.read_text(encoding="utf-8"))
+        data = read_json(registry_path, SourceRegistryError)
         sources = data.get("sources") if isinstance(data, dict) else None
-        if not isinstance(sources, list):
-            raise SourceRegistryError("source registry must contain a sources list")
-        return cls([SourceRegistryEntry.from_dict(dict(item)) for item in sources])
+        if not isinstance(sources, list) or not all(isinstance(item, dict) for item in sources):
+            raise SourceRegistryError("source registry must contain a sources list of objects")
+        return cls([SourceRegistryEntry.from_dict(item) for item in sources])
 
     def get(self, source_id: str) -> SourceRegistryEntry:
         entry = self.entries.get(source_id)

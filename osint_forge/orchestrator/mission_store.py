@@ -20,6 +20,10 @@ def sha256_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
+class StoreOpenError(sqlite3.DatabaseError):
+    """The given path cannot be used as a mission database. Raised before any mission work starts."""
+
+
 @dataclass(frozen=True)
 class ResumeBundle:
     mission: dict[str, Any]
@@ -34,10 +38,13 @@ class MissionStore:
     def __init__(self, db_path: str | Path = "osint_forge.db") -> None:
         self.db_path = str(db_path)
         self._lock = threading.RLock()
-        self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA foreign_keys = ON")
-        self.initialize_schema()
+        try:
+            self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
+            self.conn.row_factory = sqlite3.Row
+            self.conn.execute("PRAGMA foreign_keys = ON")
+            self.initialize_schema()
+        except sqlite3.DatabaseError as exc:
+            raise StoreOpenError(f"cannot use database {self.db_path}: {exc}") from exc
 
     def initialize_schema(self) -> None:
         self.conn.executescript(

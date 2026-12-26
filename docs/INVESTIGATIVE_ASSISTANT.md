@@ -58,7 +58,8 @@ python -m osint_forge.investigation --db $db export --job <job_id>        # evid
 python -m osint_forge.investigation --db $db retrieve --case-id CASE-HARBOR-001 --kind transfer --filter from_account=ACCT-B1
 ```
 
-Exit codes: `0` ok · `2` invalid request · `3` denied · `4` conflict (stale
+Exit codes: `0` ok · `1` other failure, such as a database that cannot be used ·
+`2` invalid request · `3` denied · `4` conflict (stale
 hash, idempotency mismatch, finished job) · `5` not found · `6` verification failed.
 
 | Situation | Action |

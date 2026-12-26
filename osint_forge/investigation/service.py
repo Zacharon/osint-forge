@@ -20,7 +20,7 @@ from typing import Any
 from collections.abc import Callable
 
 from osint_forge.governance.pii_sanitizer import PIISanitizer
-from osint_forge.provenance import stable_hash, utc_now
+from osint_forge.provenance import sha256_text, stable_hash, utc_now
 
 from . import assistant
 from .graph import CaseGraph, case_hash, sanitize_case
@@ -101,6 +101,17 @@ def _safe_id(value: Any, what: str) -> str:
     if not isinstance(value, str) or not _SAFE_ID.fullmatch(value):
         raise InvalidRequest(f"invalid {what}")
     return value
+
+
+def hash_anything(value: Any) -> str:
+    """Hash what was asked for. It accepts anything, so a strange request cannot stop its own denial from being logged."""
+
+    for describe in (stable_hash, lambda odd: sha256_text(ascii(odd))):
+        try:
+            return describe(value)
+        except (TypeError, ValueError, RecursionError):
+            continue
+    return sha256_text(f"unprintable {type(value).__name__}")  # such as a whole number of more than 4,300 digits
 
 
 class InvestigationService:
@@ -261,10 +272,10 @@ class InvestigationService:
         return f"{principal.kind}:{principal.actor_id}"
 
     # ---------------------------------------------------------- gates
-    def request_action(self, principal: Principal, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    def request_action(self, principal: Principal, action: str, params: Any = None) -> dict[str, Any]:
         """Policy gate shared by every adapter. Forbidden actions are refused for everyone."""
 
-        summary = {"params_hash": stable_hash(params or {})}
+        summary = {"params_hash": hash_anything({} if params is None else params)}
         if action in FORBIDDEN_ACTIONS:
             self._deny(principal, action, None, "forbidden_action: outside the educational, analyst-facing scope", summary)
         if action in HUMAN_ONLY_ACTIONS and principal.kind != "human":

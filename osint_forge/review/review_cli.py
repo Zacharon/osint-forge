@@ -6,7 +6,7 @@ import argparse
 import time
 from datetime import datetime
 
-from osint_forge.orchestrator.mission_store import MissionStore
+from osint_forge.orchestrator.mission_store import MissionStore, StoreOpenError
 
 
 def _list_pending(store: MissionStore, mission_id: str) -> int:
@@ -59,7 +59,11 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--reason", default="")
 
     args = parser.parse_args(argv)
-    store = MissionStore(args.db)
+    try:
+        store = MissionStore(args.db)
+    except StoreOpenError as exc:
+        print(exc)
+        return 2
     try:
         if args.command == "list":
             return _list_pending(store, args.mission)

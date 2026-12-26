@@ -39,7 +39,8 @@ def _directed(quote: str, sender: Any, receiver: Any) -> bool:
 
 
 def verify_finding(finding: dict[str, Any], case: dict[str, Any]) -> dict[str, Any]:  # noqa: C901 - over the limit before the limit existed
-    texts = {s["source_id"]: s.get("text", "") for s in case.get("sources", [])}
+    # Ingest accepts some fields of the wrong type. Here they count as missing, so what cites them fails.
+    texts = {s["source_id"]: s["text"] if isinstance(s.get("text"), str) else "" for s in case.get("sources", [])}
     entities = {e["entity_id"]: e for e in case.get("entities", [])}
     assertions = {a.get("assertion_id"): a for a in case.get("assertions", [])}
     problems: list[str] = []
@@ -68,7 +69,7 @@ def verify_finding(finding: dict[str, Any], case: dict[str, Any]) -> dict[str, A
         if original is None:
             problems.append(f"citation {index}: assertion {citation.get('assertion_id')} is not in the case file")
             continue
-        cite = original.get("citation") or {}
+        cite = original["citation"] if isinstance(original.get("citation"), dict) else {}
         if cite.get("source_id") != citation.get("source_id") or cite.get("quote") != citation.get("quote"):
             problems.append(f"citation {index}: does not match the source and quote of assertion {citation.get('assertion_id')}")
             continue
@@ -79,7 +80,8 @@ def verify_finding(finding: dict[str, Any], case: dict[str, Any]) -> dict[str, A
         if check_quote(f"endpoint citation {index}", citation):
             entity = entities.get(citation.get("entity_id"), {})
             for field in ("name", "registry_id"):
-                if entity.get(field) and entity[field] not in citation["quote"]:
+                value = entity.get(field)
+                if value and not (isinstance(value, str) and value in citation["quote"]):
                     problems.append(f"endpoint citation {index}: quote does not state the {field} of {citation.get('entity_id')}")
 
     def holder_established(account: str, entity_id: Any, relationships: set[str]) -> bool:
@@ -87,7 +89,7 @@ def verify_finding(finding: dict[str, Any], case: dict[str, Any]) -> dict[str, A
         for citation, original in valid:
             if citation.get("relationship") not in relationships or original.get("type") != "controls":
                 continue
-            if original.get("account") == account and original.get("entity") == entity_id and name:
+            if original.get("account") == account and original.get("entity") == entity_id and name and isinstance(name, str):
                 quote = original["citation"]["quote"]
                 if len(_spans(quote, account)) == 1 and name in quote:
                     return True

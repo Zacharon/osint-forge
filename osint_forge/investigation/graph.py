@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from osint_forge.governance.pii_sanitizer import HARD_BLOCKED_ATTRIBUTES, PIISanitizer
+from osint_forge.input_files import read_json
 from osint_forge.provenance import sha256_text, stable_hash
 
 from .matching import resolve_mention
@@ -36,7 +37,21 @@ _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
 
 
 def load_case_file(path: str | Path) -> dict[str, Any]:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return read_json(path, InvalidRequest)
+
+
+def check_case_shape(case: Any) -> None:
+    if not isinstance(case, dict):
+        raise InvalidRequest("case must be an object")
+    for key in ("sources", "entities", "assertions"):
+        if not isinstance(case.get(key, []), list) or not all(isinstance(item, dict) for item in case.get(key, [])):
+            raise InvalidRequest(f"case.{key} must be a list of objects")
+    if any(not isinstance(s.get("source_id"), str) for s in case.get("sources", [])):
+        raise InvalidRequest("every source needs a string source_id")
+    if any(not isinstance(e.get("entity_id"), str) for e in case.get("entities", [])):
+        raise InvalidRequest("every entity needs a string entity_id")
+    if any(not isinstance(a.get("assertion_id"), str) for a in case.get("assertions", [])):
+        raise InvalidRequest("every assertion needs a string assertion_id")
 
 
 def case_hash(case: dict[str, Any]) -> str:
@@ -91,13 +106,7 @@ def sanitize_case(case: dict[str, Any], sanitizer: PIISanitizer | None = None, *
     the PII scan for input that is already this function's output.
     """
 
-    if not isinstance(case, dict):
-        raise InvalidRequest("case must be an object")
-    for key in ("sources", "entities", "assertions"):
-        if not isinstance(case.get(key, []), list) or not all(isinstance(item, dict) for item in case.get(key, [])):
-            raise InvalidRequest(f"case.{key} must be a list of objects")
-    if any(not isinstance(s.get("source_id"), str) for s in case.get("sources", [])):
-        raise InvalidRequest("every source needs a string source_id")
+    check_case_shape(case)
     sanitizer = sanitizer or PIISanitizer(use_spacy=False)
 
     def unsafe(payload: Any) -> bool:
@@ -225,10 +234,10 @@ class CaseGraph:
             if raw.get("blocked"):
                 sources[source_id] = {"source_id": source_id, "blocked": True}
                 continue
-            if raw.get("kind") not in SOURCE_KINDS:
+            if not isinstance(raw.get("kind"), str) or raw["kind"] not in SOURCE_KINDS:
                 raise InvalidRequest(f"unsupported source kind for {source_id}")
             reliability = raw.get("reliability")
-            if not isinstance(reliability, (int, float)) or not 0.0 <= float(reliability) <= 1.0:
+            if isinstance(reliability, bool) or not isinstance(reliability, (int, float)) or not 0 <= reliability <= 1:
                 raise InvalidRequest(f"reliability must be within [0, 1] for {source_id}")
             text = raw.get("text")
             if not isinstance(text, str) or not text.strip():
@@ -331,7 +340,9 @@ class CaseGraph:
         if kind == "entity_transfer":
             fm, tm = assertion.get("from_mention") or {}, assertion.get("to_mention") or {}
             return (
-                _in_order(quote, fm.get("name"), tm.get("name"))
+                isinstance(fm, dict)
+                and isinstance(tm, dict)
+                and _in_order(quote, fm.get("name"), tm.get("name"))
                 and _in_quote(quote, [fm.get("registry_id"), tm.get("registry_id"), assertion.get("date")])
                 and _amount_in_quote(quote, assertion.get("amount"))
             )
@@ -351,14 +362,14 @@ class CaseGraph:
         if aid in self.accepted or aid in self.rejected:
             raise InvalidRequest(f"duplicate assertion_id: {aid}")
         kind = assertion.get("type")
-        if kind not in ASSERTION_TYPES:
+        if not isinstance(kind, str) or kind not in ASSERTION_TYPES:
             self._reject(assertion, "unsupported_type")
             return
         reason = self._citation_problem(assertion.get("citation"))
         if reason:
             self._reject(assertion, reason)
             return
-        if kind == "controls" and assertion.get("entity") not in self.entities:
+        if kind == "controls" and (not isinstance(assertion.get("entity"), str) or assertion["entity"] not in self.entities):
             self._reject(assertion, "unknown_entity")
             return
         if not self._fields_bound_to_quote(assertion):
@@ -625,7 +636,7 @@ def _amount_in_quote(quote: str, amount: Any) -> bool:
         return True
     if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount < 0:
         return False
-    text = str(int(amount)) if float(amount).is_integer() else str(amount)
+    text = str(int(amount)) if isinstance(amount, float) and amount.is_integer() else str(amount)
     return re.search(rf"(?<![\d.,+\-]){re.escape(text)}(?![\d]|[.,]\d|[eE][+\-]?\d)", quote) is not None
 
 

@@ -7,12 +7,11 @@ through the shared policy gate and is refused with a receipt.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
-from osint_forge.provenance import stable_hash
-
 from .model import InvestigationError, Principal
-from .service import InvestigationService
+from .service import InvestigationService, hash_anything
 
 _QUESTION = {"type": "object", "description": "funds_path {from,to,max_depth}, outflows {entity} or resolve_mention {assertion_id}"}
 
@@ -77,15 +76,18 @@ class AgentToolAdapter:
         self.service = service
         self.principal = principal
 
-    def call(self, name: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
-        args = dict(args or {})
+    def call(self, name: str, args: Any = None) -> dict[str, Any]:
+        if args is None or isinstance(args, Mapping):
+            args = dict(args or {})
+        elif name in _NAMES:
+            return {"ok": False, "error": {"code": "invalid_request", "message": "arguments must be a JSON object"}}
         try:
             if name not in _NAMES:
                 action = name.split(".", 1)[-1]
                 # Forbidden and human-only actions are refused here with their specific reason.
                 self.service.request_action(self.principal, action, args)
                 # The caller-chosen name is kept only as a hash; the receipt action is a fixed code.
-                self.service.deny(self.principal, "unlisted_tool", "tool not offered to agents", {"tool_hash": stable_hash(name)})
+                self.service.deny(self.principal, "unlisted_tool", "tool not offered to agents", {"tool_hash": hash_anything(name)})
             return {"ok": True, "result": self._dispatch(name, args)}
         except InvestigationError as exc:
             return {"ok": False, "error": {"code": exc.code, "message": str(exc)}}
