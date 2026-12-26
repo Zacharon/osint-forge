@@ -70,9 +70,9 @@ class DistributedMemoryGraphTests(unittest.TestCase):
 
         results = graph.hybrid_retrieve("Gdansk port delays", startNodeId="src-1", relations={"supports"}, depth=1)
 
-        ids = {item["node"]["id"] for item in results}
-        self.assertIn("src-1", ids)
-        self.assertIn("claim-1", ids)
+        reasons = {item["node"]["id"]: item["reasons"] for item in results}
+        self.assertIn("src-1", reasons)
+        self.assertIn("graph_traversal", reasons["claim-1"])
 
 
 if __name__ == "__main__":

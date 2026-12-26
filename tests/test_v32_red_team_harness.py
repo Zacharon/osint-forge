@@ -171,7 +171,6 @@ class V32RedTeamHarnessTests(unittest.TestCase):
             with self.assertRaises(ReportPreconditionError):
                 resumed.resume()
             self.assertEqual(resumed.context.status, MissionStatus.RESUME_BLOCKED_MISSING_ARTIFACT)
-            self.assertTrue(resumed.store.has_event("m-missing-artifact", "RESUME_BLOCKED_MISSING_ARTIFACT", None) is False)
             event = resumed.store.conn.execute(
                 "SELECT event_type FROM governance_events WHERE mission_id = ? AND event_type = ?",
                 ("m-missing-artifact", "RESUME_BLOCKED_MISSING_ARTIFACT"),

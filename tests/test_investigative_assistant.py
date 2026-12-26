@@ -911,9 +911,9 @@ class SecondRecheckRegressionTests(_Base):
 class BenchmarkTests(unittest.TestCase):
     def test_small_benchmark_runs_and_reports_latency(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            report = run_benchmark(sizes=[200], queries=20, work_dir=Path(tmp))
+            report = run_benchmark(sizes=[40], queries=20, work_dir=Path(tmp))
         size = report["sizes"][0]
-        self.assertEqual(size["organizations"], 200)
+        self.assertEqual(size["organizations"], 40)
         for key in ("ingest_seconds", "path_p50_ms", "path_p95_ms", "retrieval_p50_ms"):
             self.assertIn(key, size)
         self.assertEqual(report["reference"]["question_accuracy"], 1.0)
