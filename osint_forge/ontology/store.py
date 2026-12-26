@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterable, Iterator
 
 from osint_forge.ontology.model import OntologyError, OntologyLink, OntologyObject
 from osint_forge.provenance import stable_hash, stable_json, utc_now
+from osint_forge.sqlite_setup import close_on_error
 
 
 def translate_placeholders(statement: str, placeholder: str) -> str:  # noqa: C901 - over the limit before the limit existed
@@ -380,8 +381,9 @@ def _schema(name: str) -> str:
 class SQLiteOntologyStore(OntologyStore):
     def __init__(self, path: str | Path = ":memory:") -> None:
         conn = sqlite3.connect(str(path))
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.executescript(_schema("sqlite.sql"))
+        with close_on_error(conn):
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.executescript(_schema("sqlite.sql"))
         super().__init__(conn)
 
 

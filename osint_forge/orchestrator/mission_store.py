@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from osint_forge.sqlite_setup import close_on_error
+
 
 def sha256_file(path: str | Path) -> str:
     digest = hashlib.sha256()
@@ -20,8 +22,16 @@ def sha256_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
+# A mission live-map started keeps this status. The mission supervisor never uses it.
+LIVE_MISSION_STATUS = "live_ingestion"
+
+
 class StoreOpenError(sqlite3.DatabaseError):
     """The given path cannot be used as a mission database. Raised before any mission work starts."""
+
+
+class WrongMissionTypeError(Exception):
+    """A dry run and live-map asked for the same mission id. Its report would misstate which data it holds."""
 
 
 @dataclass(frozen=True)
@@ -40,9 +50,10 @@ class MissionStore:
         self._lock = threading.RLock()
         try:
             self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
-            self.conn.row_factory = sqlite3.Row
-            self.conn.execute("PRAGMA foreign_keys = ON")
-            self.initialize_schema()
+            with close_on_error(self.conn):
+                self.conn.row_factory = sqlite3.Row
+                self.conn.execute("PRAGMA foreign_keys = ON")
+                self.initialize_schema()
         except sqlite3.DatabaseError as exc:
             raise StoreOpenError(f"cannot use database {self.db_path}: {exc}") from exc
 
@@ -235,6 +246,10 @@ class MissionStore:
     def mission_exists(self, mission_id: str) -> bool:
         row = self.conn.execute("SELECT 1 FROM missions WHERE mission_id = ? LIMIT 1", (mission_id,)).fetchone()
         return row is not None
+
+    def mission_status(self, mission_id: str) -> str | None:
+        row = self.conn.execute("SELECT status FROM missions WHERE mission_id = ?", (mission_id,)).fetchone()
+        return row["status"] if row else None
 
     def create_mission(self, mission_id: str, user_query: str, status: str = "running") -> None:
         now = time.time()

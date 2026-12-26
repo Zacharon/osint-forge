@@ -21,6 +21,8 @@ In a dry run the SAT files and the report are fixed sample text. They prove the 
 
 Running a completed mission again verifies its files and approvals and leaves it `completed`. It does not reopen review.
 
+A mission id belongs to whichever of `dry-run` and `live-map` saves it first, even if that run is then refused. `resume`, `report` and `dry-run` refuse a mission that `live-map` started, and `live-map` refuses one that a dry run started (status `wrong_mission_type`), because a dry-run report says that no live data was ingested. A live run is checked for its source, flags and checklist first, so a refusal for one of those is still recorded under its own event.
+
 ## Tool Execution Ledger
 
 Every governed tool call has a stable idempotency key derived from:

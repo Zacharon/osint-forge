@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from osint_forge.api.projection import events_feed
 from osint_forge.ontology import OBJECT_TYPES, OntologyError, OntologyObject, OntologyStore
+from osint_forge.sqlite_setup import close_on_error
 
 JSON_HEADERS = [
     ("Content-Type", "application/json; charset=utf-8"),
@@ -190,7 +191,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         store = SQLiteOntologyStore(args.db) if args.db else PostgresOntologyStore(args.database_url)
-        server = make_server(args.host, args.port, ForgeApi(store))
+        with close_on_error(store):
+            server = make_server(args.host, args.port, ForgeApi(store))
     except (sqlite3.Error, OntologyError, OSError, OverflowError) as exc:  # OverflowError: the port is out of range
         print(f"api error: {exc}", file=sys.stderr)
         return 1

@@ -4,6 +4,7 @@ import asyncio
 import json
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
@@ -17,7 +18,7 @@ from osint_forge.ingestion.live_pipeline import (
     load_fixture_fetcher,
 )
 from osint_forge.ingestion.source_registry import SourceRegistry, SourceRegistryError
-from osint_forge.orchestrator.mission_store import MissionStore
+from osint_forge.orchestrator.mission_store import LIVE_MISSION_STATUS, MissionStore, WrongMissionTypeError
 from osint_forge.provenance import ProvenanceRef, utc_now
 
 
@@ -83,6 +84,39 @@ class LiveMapV32Tests(unittest.TestCase):
             ).fetchone()
             self.assertIsNotNone(event)
             store.close()
+
+    def test_the_service_itself_refuses_a_mission_that_is_not_live(self) -> None:
+        full = {"live": True, "confirm_live": True, "checklist_approved": True}
+        cases = (
+            (full, WrongMissionTypeError, "LIVE_INGESTION_DENIED"),
+            ({**full, "source_id": "reddit"}, LiveIngestionDenied, "LIVE_DISABLED_SOURCE_ATTEMPT"),
+            ({**full, "source_id": "usgs"}, LiveIngestionDenied, "LIVE_DISABLED_SOURCE_ATTEMPT"),
+            ({**full, "checklist_approved": False}, LiveIngestionDenied, "LIVE_CHECKLIST_NOT_APPROVED"),
+            ({**full, "confirm_live": False}, LiveIngestionDenied, "LIVE_INGESTION_DENIED"),
+        )
+        for status in ("running", "completed", "from_a_newer_version", ""):
+            for flags, error, event in cases:
+                with self.subTest(status=status, event=event, flags=flags), closing(MissionStore(":memory:")) as store:
+                    store.create_mission("m-other", "a dry run", status=status)
+                    service = LiveMapIngestionService(store=store, sanitizer=PIISanitizer())
+                    fetcher = mock.Mock(side_effect=AssertionError("fetched"))
+                    with self.assertRaises(error) as refused:
+                        asyncio.run(service.run_gdelt(LiveIngestionRequest("m-other", "ports", **flags), fetcher=fetcher))
+                    if error is WrongMissionTypeError:
+                        self.assertIn(repr(status), str(refused.exception))
+                    logged = [row["event_type"] for row in store.conn.execute("SELECT event_type FROM governance_events")]
+                    self.assertEqual(logged, [event])
+                    self.assertEqual((store.count_rows("raw_payloads", "m-other"), store.count_rows("normalized_events", "m-other")), (0, 0))
+
+    def test_a_source_that_live_map_cannot_collect_is_never_approved(self) -> None:
+        with closing(MissionStore(":memory:")) as store:
+            store.create_mission("m-usgs", "quakes", status=LIVE_MISSION_STATUS)
+            service = LiveMapIngestionService(store=store, sanitizer=PIISanitizer())
+            request = LiveIngestionRequest("m-usgs", "quakes", source_id="usgs", live=True, confirm_live=True, checklist_approved=True)
+            with self.assertRaisesRegex(LiveIngestionDenied, "not wired"):
+                asyncio.run(service.run_gdelt(request, fetcher=mock.Mock(side_effect=AssertionError("fetched"))))
+            logged = [row["event_type"] for row in store.conn.execute("SELECT event_type FROM governance_events")]
+        self.assertEqual(logged, ["LIVE_DISABLED_SOURCE_ATTEMPT"])
 
     def test_disabled_sources_cannot_run(self) -> None:
         for source_id in ("reddit", "telegram", "x"):
@@ -434,7 +468,7 @@ class LiveMapV32Tests(unittest.TestCase):
 
     def _store(self, tmp: str, mission_id: str) -> MissionStore:
         store = MissionStore(Path(tmp) / "forge.db")
-        store.create_mission(mission_id, "public live map test", status="live_test")
+        store.create_mission(mission_id, "public live map test", status=LIVE_MISSION_STATUS)
         return store
 
 

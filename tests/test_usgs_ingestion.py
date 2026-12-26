@@ -282,7 +282,12 @@ class UsgsCliTests(unittest.TestCase):
         # Closing comes after the feed was saved, so an error there must not look like nothing was loaded.
         for target, name in ((usgs, "ingest_usgs_feed"), (SQLiteOntologyStore, "upsert_object"), (SQLiteOntologyStore, "close")):
             for error in (ValueError("bug"), sqlite3.ProgrammingError("bug"), OSError("bug")):
-                with self.subTest(name=name, error=type(error).__name__), mock.patch.object(target, name, side_effect=error):
+                def fail(store: SQLiteOntologyStore, *_: object, error: Exception = error, name: str = name, **__: object) -> None:
+                    if name == "close":
+                        store.conn.close()
+                    raise error
+
+                with self.subTest(name=name, error=type(error).__name__), mock.patch.object(target, name, fail):
                     with self.assertRaisesRegex(type(error), "bug"):
                         usgs.main(["--db", ":memory:", "--file", str(FIXTURE)])
         with mock.patch.object(SQLiteOntologyStore, "__init__", side_effect=sqlite3.ProgrammingError("bug")), self.assertRaisesRegex(sqlite3.ProgrammingError, "bug"):

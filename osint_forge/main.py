@@ -22,7 +22,7 @@ from osint_forge.ingestion.live_pipeline import (
 from osint_forge.ingestion.registry_inference import DirectoryHub, SourceDiscoveryEngine, SourceDiscoveryError, SourceGraphSnapshot
 from osint_forge.ingestion.source_registry import SourceRegistry, SourceRegistryError
 from osint_forge.input_files import read_json, read_text
-from osint_forge.orchestrator.mission_store import MissionStore, StoreOpenError
+from osint_forge.orchestrator.mission_store import LIVE_MISSION_STATUS, MissionStore, StoreOpenError, WrongMissionTypeError
 from osint_forge.orchestrator.mission_supervisor import MissionSupervisor, run_dry_run_mission
 
 # A run that was refused or could not finish exits 1, so a script can tell.
@@ -37,6 +37,7 @@ REFUSED_STATUSES = {
     "resume_blocked_tampered",
     "source_discovery_failed",
     "source_error",
+    "wrong_mission_type",
 }
 
 
@@ -87,7 +88,7 @@ def _live_map(args: argparse.Namespace, workspace: Path) -> dict[str, Any]:
         return _live_refusal(args, "governance_blocked", exc)
     store = MissionStore(args.db)
     try:
-        store.create_mission(args.mission, args.query, status="live_ingestion")
+        store.create_mission(args.mission, args.query, status=LIVE_MISSION_STATUS)
         fetcher = load_fixture_fetcher(args.gdelt_live_fixture) if args.gdelt_live_fixture else None
         service = LiveMapIngestionService(
             store=store,
@@ -108,6 +109,8 @@ def _live_map(args: argparse.Namespace, workspace: Path) -> dict[str, Any]:
         return asyncio.run(service.run_gdelt(request, fetcher=fetcher)).to_dict()
     except LiveIngestionDenied as exc:
         return _live_refusal(args, "governance_blocked", exc)
+    except WrongMissionTypeError as exc:
+        return _live_refusal(args, "wrong_mission_type", exc)
     except AdapterError as exc:
         return _live_refusal(args, "source_error", exc)
     finally:
@@ -214,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
         result = _run_command(args)
     except StoreOpenError as exc:
         result = {"status": "database_error", "reason": str(exc)}
+    except WrongMissionTypeError as exc:
+        result = {"status": "wrong_mission_type", "mission_id": args.mission, "reason": str(exc)}
 
     print(json.dumps(result, indent=2, sort_keys=True))
     return 1 if result.get("status") in REFUSED_STATUSES else 0

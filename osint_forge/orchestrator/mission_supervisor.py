@@ -14,7 +14,7 @@ from osint_forge.governance.pii_sanitizer import PIISanitizer
 from osint_forge.governance.sat_preconditions import ReportPreconditionError, validate_report_preconditions
 from osint_forge.governance.schema_validator import CaseFileManifest, FieldSpec, HandoffSchema
 from osint_forge.ingestion.gdelt_connector import GDELTDryRunConnector
-from osint_forge.orchestrator.mission_store import MissionStore
+from osint_forge.orchestrator.mission_store import MissionStore, WrongMissionTypeError
 from osint_forge.orchestrator.tool_registry import GovernedToolError, ToolRegistry, ToolSpec
 from osint_forge.orchestrator.workspace_jail import WorkspaceJail
 from osint_forge.review.human_review import HumanReviewGate, ReviewRequest
@@ -143,6 +143,7 @@ class MissionSupervisor:
     async def run_dry_run(self) -> dict[str, Any]:
         existed = self.store.mission_exists(self.context.mission_id)
         self.store.create_mission(self.context.mission_id, self.context.user_query, status=MissionStatus.RUNNING.value)
+        self._refuse_other_mission()
         if existed:
             self.resume()
         query_check = self.pii.check(self.context.user_query, tool_risk_level="high")
@@ -281,7 +282,13 @@ Dry-run execution completed successfully. No live external data was ingested.
             pending_reviews=self.context.pending_reviews,
         )
 
+    def _refuse_other_mission(self) -> None:
+        status = self.store.mission_status(self.context.mission_id)
+        if status is not None and status not in {known.value for known in MissionStatus}:
+            raise WrongMissionTypeError(f"mission {self.context.mission_id} is not a dry run (saved status: {status!r}); use another mission id")
+
     def resume(self) -> dict[str, Any]:
+        self._refuse_other_mission()
         bundle = self.store.load_resume_bundle(self.context.mission_id)
         state = bundle.state.get("state", {})
         self.context.status = MissionStatus(state.get("status", bundle.mission["status"]))
