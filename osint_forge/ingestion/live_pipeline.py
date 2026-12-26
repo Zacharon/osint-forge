@@ -137,14 +137,6 @@ class LiveMapIngestionService:
     ) -> LiveIngestionResult:
         entry = self._authorize(request)
         audit = self._base_audit(request, entry)
-        if request.source_id != "gdelt":
-            reason = f"source is not wired for live ingestion: {request.source_id}"
-            self.store.log_event(
-                request.mission_id,
-                "LIVE_DISABLED_SOURCE_ATTEMPT",
-                {"source_id": request.source_id, "reason": reason},
-            )
-            raise LiveIngestionDenied(reason)
         if fetcher is None:
             fetcher = GDELTDocFetcher(max_records=request.max_records)
 
@@ -354,6 +346,15 @@ class LiveMapIngestionService:
             self.store.log_event(
                 request.mission_id,
                 "LIVE_CHECKLIST_NOT_APPROVED",
+                {"source_id": request.source_id, "reason": reason},
+            )
+            raise LiveIngestionDenied(reason)
+
+        if request.source_id != "gdelt":
+            reason = f"source is not wired for live ingestion: {request.source_id}"
+            self.store.log_event(
+                request.mission_id,
+                "LIVE_DISABLED_SOURCE_ATTEMPT",
                 {"source_id": request.source_id, "reason": reason},
             )
             raise LiveIngestionDenied(reason)
